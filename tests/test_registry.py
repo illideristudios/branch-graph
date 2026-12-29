@@ -35,6 +35,9 @@ class RegistryTest(unittest.TestCase):
     def test_swift_ships(self):
         self.assertEqual(languages.selector(languages.load())("Sources/App/X.swift").name, "swift")
 
+    def test_rust_ships(self):
+        self.assertEqual(languages.selector(languages.load())("crates/app/src/lib.rs").name, "rust")
+
     def test_javascript_ships(self):
         self.assertEqual(languages.selector(languages.load())("src/app.js").name, "javascript")
         self.assertEqual(languages.selector(languages.load())("src/app.jsx").name, "javascript")
