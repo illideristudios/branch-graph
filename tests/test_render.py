@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -87,6 +88,94 @@ class BudgetTest(unittest.TestCase):
 
     def test_the_default_budget_draws_everything_here(self):
         self.assertEqual(render.drawn(self.bd)[1], 0)
+
+
+class FocusIdsTest(unittest.TestCase):
+    def test_click_focus_reads_mermaid_ids_that_carry_the_diagram_prefix(self):
+        files = {f"{m}.py": (m,) for m in "ab"}
+        base, head = d.Graph(files=dict(files)), d.Graph(files=dict(files))
+        head.add(d.Edge(("a",), ("b",), "a.py", 1))
+        bd = d.diff(base, head, {"a.py": (1, 0)})
+        shown, rest = render.drawn(bd)
+        html = render.page(bd, "t", "s", [("", render.mermaid(bd, {}, shown, rest), shown)], {}, {}, {}, shown, rest)
+        edge = re.search(r"/([^/\n]*L_[^/\n]*)/\.exec\(p\.id\)", html)
+        node = re.search(r"/([^/\n]*flowchart-[^/\n]*)/\.exec\(n\.id\)", html)
+        self.assertIsNotNone(edge)
+        self.assertIsNotNone(node)
+        self.assertEqual(re.search(edge.group(1), "g0-L_n0_n1_0").groups(), ("n0", "n1"))
+        self.assertEqual(re.search(edge.group(1), "L_n0_n1_0").groups(), ("n0", "n1"))
+        self.assertEqual(re.search(node.group(1), "g0-flowchart-n0-0").group(1), "n0")
+        self.assertEqual(re.search(node.group(1), "flowchart-n0-0").group(1), "n0")
+        self.assertIn('class="box added"', html)
+        self.assertIn("untouched neighbor ×N", html)
+        self.assertNotIn("Green: new module", html)
+
+
+DIFF = """diff --git a/a.py b/a.py
+index 1111111..2222222 100644
+--- a/a.py
++++ b/a.py
+@@ -5,3 +5,3 @@
+ keep
+-old
++new
+ keep
+"""
+
+SOURCE = "outside\nthe\nhunk\nwindow\nkeep\nnew\nkeep\n"
+
+
+class FullFileRenderTest(unittest.TestCase):
+    def parts(self, html):
+        hunks = re.search(r'<pre class="diff hunks">(.*?)</pre>', html, re.S).group(1)
+        full = re.search(r'<pre class="diff full">(.*?)</pre>', html, re.S)
+        return hunks, None if full is None else full.group(1)
+
+    def test_the_header_holds_the_lines_the_hunk_left_out(self):
+        html = render.Anchors().diff_html(DIFF, {"a.py": (1, 1)}, {"a.py": SOURCE})
+        hunks, full = self.parts(html)
+        self.assertIn('<button type="button" class="fname mono" aria-expanded="false">', html)
+        self.assertIn("full file", html)
+        self.assertIn("changes", html)
+        self.assertNotIn("outside", hunks)
+        self.assertIn("outside", full)
+        self.assertIn('<span class="l add" id="f0-n6" data-n="6">', full)
+        self.assertIn("+new</span>", full)
+        # Edge links stay on the hunk line, which is the view shown first.
+        self.assertRegex(hunks, r'id="f0-\d+" data-n="6"')
+
+    def test_without_the_file_text_the_header_does_not_expand(self):
+        html = render.Anchors().diff_html(DIFF, {"a.py": (1, 1)})
+        self.assertIn('<div class="fname mono">', html)
+        self.assertNotIn("<button", html)
+        self.assertNotIn('class="diff full"', html)
+
+    def test_a_removed_file_expands_to_the_base_revision(self):
+        diff = DIFF.replace("a.py", "gone.py").replace("+new", "+")
+        html = render.Anchors().diff_html(diff, {"gone.py": (0, 1)}, {"gone.py": "was here\n"}, {"gone.py"})
+        _, full = self.parts(html)
+        self.assertIn('class="l del"', full)
+        self.assertIn("was here", full)
+        self.assertIn('data-o="1"', full)
+
+    def test_full_file_markup_is_escaped_and_highlighted(self):
+        html = render.Anchors().diff_html(DIFF, {"a.py": (1, 1)}, {"a.py": "import os\nY = '<x>'\n"})
+        _, full = self.parts(html)
+        self.assertIn('<span class="kw">import</span>', full)
+        self.assertIn('<span class="str">&#x27;&lt;x&gt;&#x27;</span>', full)
+        self.assertNotIn("<x>", full)
+
+    def test_the_page_script_toggles_the_header_both_ways(self):
+        files = {"a.py": ("a",)}
+        base, head = d.Graph(files=dict(files)), d.Graph(files=dict(files))
+        head.add(d.Edge(("a",), ("a",), "a.py", 1))
+        bd = d.diff(base, head, {"a.py": (1, 1)})
+        shown, rest = render.drawn(bd)
+        html = render.page(bd, "t", "s", [("", render.mermaid(bd, {}, shown, rest), shown)], {}, {}, {("a",): DIFF}, shown, rest,
+                           sources={"a.py": SOURCE})
+        self.assertIn("setOpen(file, !file.classList.contains(\"open\"))", html)
+        self.assertIn('head.setAttribute("aria-expanded"', html)
+        self.assertIn("pre.full .l[data-n=", html)
 
 
 class PaletteTest(unittest.TestCase):

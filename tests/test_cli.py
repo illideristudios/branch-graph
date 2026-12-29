@@ -51,6 +51,15 @@ class CliTest(unittest.TestCase):
         self.assertEqual(lines[0], "nodes +1 −0 ~1 edges +2 −0 drift=0")
         self.assertEqual(sorted(lines[1:]), ["c -> a  c.py:2  no rules", "c -> b  c.py:3  no rules"])
 
+    def test_title_names_the_page(self):
+        self.run_cli("--title", "shop review")
+        page = self.out.read_text()
+        self.assertIn("<title>shop review</title>", page)
+        self.assertIn("<h1>shop review</h1>", page)
+        self.assertIn("Drawing the module graph", page)
+        self.assertIn('name="viewport"', page)
+        self.assertTrue(page.lstrip().lower().startswith("<!doctype html>"))
+
     def test_page_links_every_node_to_its_hunks(self):
         self.run_cli()
         page = self.out.read_text()
@@ -59,7 +68,8 @@ class CliTest(unittest.TestCase):
         self.assertEqual(len(hrefs), 3)
         for anchor in hrefs:
             self.assertIn(f'<details id="{anchor}"', page)
-        self.assertIn("Y = &#x27;&lt;x&gt;&#x27;", page)
+        self.assertIn("&#x27;&lt;x&gt;&#x27;", page)
+        self.assertIn('<span class="str">&#x27;&lt;x&gt;&#x27;</span>', page)
         self.assertIn("securityLevel", page)
 
     def panel(self, page, module):
@@ -71,14 +81,18 @@ class CliTest(unittest.TestCase):
         self.run_cli()
         page = self.out.read_text()
         anchor = re.search(r'href="#([\w-]+)"[^>]*>c\.py:2<', page).group(1)
-        self.assertRegex(page, rf'<span[^>]*id="{anchor}"[^>]*>.*import a</span>')
+        self.assertRegex(page, rf'id="{anchor}"[^>]*>.*?<span class="kw">import</span> a</span>')
 
     def test_diff_is_split_per_file_with_line_numbers(self):
         self.run_cli()
         _, b = self.panel(self.out.read_text(), "b")
         self.assertIn("b.py", b)
-        self.assertRegex(b, r'<span class="l add"[^>]*><i></i><i>2</i>\+Y = ')
-        self.assertRegex(b, r'<span class="l del"[^>]*><i>1</i><i></i>-X = 1')
+        self.assertRegex(b, r'<span class="l add"[^>]*><i></i><i>2</i>\+')
+        self.assertIn('<span class="ty">Y</span> = ', b)
+        self.assertRegex(b, r'<span class="l del"[^>]*><i>1</i><i></i>-')
+        self.assertIn('<span class="ty">X</span> = <span class="num">1</span>', b)
+        self.assertIn('aria-expanded="false"', b)
+        self.assertIn('<pre class="diff full">', b)
 
     def test_panel_lists_connections_both_ways(self):
         self.run_cli()
@@ -393,6 +407,45 @@ class ExcludeAndViewsCliTest(unittest.TestCase):
             title = first.removeprefix("%% view: ")
             self.assertGreater(page.find(escape(title), at + 1), at, f"{title} out of order")
             at = page.find(escape(title), at + 1)
+
+
+class FullFileCliTest(unittest.TestCase):
+    """The expansion header carries lines git's default context leaves out of the hunk."""
+
+    def test_full_file_deleted_file_and_escaped_markup(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp, "repo")
+            repo.mkdir()
+            git(repo, "init", "-q", "-b", "main")
+            body = "above = 'only-above-the-hunk'\n" + "\n".join(f"line_{i} = {i}" for i in range(2, 12)) + "\nbelow = 'only-below-the-hunk'\n"
+            commit(repo, {
+                "long.py": body,
+                "gone.py": "secret = '<gone>'\n",
+                "keep.py": "import long\n",
+            }, "base")
+            git(repo, "tag", "base")
+            changed = body.replace("line_7 = 7", "line_7 = 70")
+            Path(repo, "gone.py").unlink()
+            commit(repo, {"long.py": changed, "keep.py": "import long\n"}, "head")
+            out = Path(tmp, "page.html")
+            subprocess.run([sys.executable, str(BIN), "--repo", str(repo), "--base", "base", "--root", ".", "--out", str(out)],
+                           check=True, capture_output=True, text=True)
+            page = out.read_text()
+            long = re.search(r'<div class="file" id="f\d+"><button[^>]*>long\.py.*?</div>', page, re.S).group(0)
+            hunks = re.search(r'<pre class="diff hunks">(.*?)</pre>', long, re.S).group(1)
+            full = re.search(r'<pre class="diff full">(.*?)</pre>', long, re.S).group(1)
+            self.assertNotIn("only-above-the-hunk", hunks)
+            self.assertNotIn("only-below-the-hunk", hunks)
+            self.assertIn("only-above-the-hunk", full)
+            self.assertIn("only-below-the-hunk", full)
+            self.assertIn("line_7", full)
+            self.assertIn('aria-expanded="false"', long)
+            gone = re.search(r'<div class="file" id="f\d+"><button[^>]*>gone\.py.*?</div>', page, re.S).group(0)
+            self.assertIn("secret", gone)
+            self.assertIn("&lt;gone&gt;", gone)
+            self.assertNotIn("<gone>", gone)
+            self.assertIn('<span class="l del"', re.search(r'<pre class="diff full">(.*?)</pre>', gone, re.S).group(1))
+            self.assertIn("setOpen(file, !file.classList.contains(\"open\"))", page)
 
 
 class PhpCliTest(unittest.TestCase):

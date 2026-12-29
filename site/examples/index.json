@@ -1,0 +1,238 @@
+[
+  {
+    "id": "ferry",
+    "language": "Rust",
+    "title": "ferry: layout lands in the crate",
+    "blurb": "A Rust crate named ferry adds a layout module. The renderer\u2019s new use is allowed; parse reaching into layout is drift.",
+    "summary": {
+      "base": "633f873c32bdf46e38b9e8a2ee22f4fdabf2b73b",
+      "head": "fffc9e9bcf02d7f2c49a463e0eadedfb4ff59553",
+      "nodes": {
+        "added": [
+          "ferry.layout"
+        ],
+        "removed": [],
+        "changed": [
+          "ferry",
+          "ferry.parse",
+          "ferry.render"
+        ]
+      },
+      "edges": {
+        "added": [
+          {
+            "src": "ferry.layout",
+            "dst": "ferry.graph",
+            "file": "src/layout.rs",
+            "line": 1,
+            "verdict": "allowed"
+          },
+          {
+            "src": "ferry",
+            "dst": "ferry.render",
+            "file": "src/lib.rs",
+            "line": 6,
+            "verdict": "allowed"
+          },
+          {
+            "src": "ferry.parse",
+            "dst": "ferry.layout",
+            "file": "src/parse.rs",
+            "line": 2,
+            "verdict": "drift"
+          },
+          {
+            "src": "ferry.render",
+            "dst": "ferry.layout",
+            "file": "src/render.rs",
+            "line": 2,
+            "verdict": "allowed"
+          }
+        ],
+        "removed": []
+      },
+      "drift": 1,
+      "excluded": null,
+      "views": null,
+      "outside": []
+    }
+  },
+  {
+    "id": "notebook",
+    "language": "Swift",
+    "title": "notebook: Share lands as a target",
+    "blurb": "A Swift package adds a Share target. App importing Share is allowed; Search importing Share is drift.",
+    "summary": {
+      "base": "221adf1b19e13cec83f7ec6eb21871fccd4a9c58",
+      "head": "52a0095c01e060c2d212a2903372f2a8fd76c93a",
+      "nodes": {
+        "added": [
+          "Share"
+        ],
+        "removed": [],
+        "changed": [
+          "App",
+          "Search"
+        ]
+      },
+      "edges": {
+        "added": [
+          {
+            "src": "App",
+            "dst": "Share",
+            "file": "Sources/App/App.swift",
+            "line": 3,
+            "verdict": "allowed"
+          },
+          {
+            "src": "Search",
+            "dst": "Share",
+            "file": "Sources/Search/Search.swift",
+            "line": 2,
+            "verdict": "drift"
+          },
+          {
+            "src": "Share",
+            "dst": "Notes",
+            "file": "Sources/Share/Share.swift",
+            "line": 1,
+            "verdict": "allowed"
+          }
+        ],
+        "removed": []
+      },
+      "drift": 1,
+      "excluded": null,
+      "views": null,
+      "outside": [
+        {
+          "path": "Package.swift",
+          "added": 3,
+          "removed": 2
+        }
+      ]
+    }
+  },
+  {
+    "id": "shop",
+    "language": "Python",
+    "title": "shop: checkout starts charging",
+    "blurb": "A Python storefront adds payments. Checkout\u2019s new import is allowed; analytics reaching into the web layer is drift.",
+    "summary": {
+      "base": "601f5e6e6ec4a32c02090c5f179e99945e9bcae8",
+      "head": "7bca432eccf13105d80bc86e8a4a8fc9401897f9",
+      "nodes": {
+        "added": [
+          "shop.analytics",
+          "shop.payments"
+        ],
+        "removed": [],
+        "changed": [
+          "shop.checkout",
+          "shop.web"
+        ]
+      },
+      "edges": {
+        "added": [
+          {
+            "src": "shop.analytics",
+            "dst": "shop.catalog",
+            "file": "shop/analytics.py",
+            "line": 1,
+            "verdict": "allowed"
+          },
+          {
+            "src": "shop.analytics",
+            "dst": "shop.payments",
+            "file": "shop/analytics.py",
+            "line": 2,
+            "verdict": "allowed"
+          },
+          {
+            "src": "shop.analytics",
+            "dst": "shop.web",
+            "file": "shop/analytics.py",
+            "line": 3,
+            "verdict": "drift"
+          },
+          {
+            "src": "shop.checkout",
+            "dst": "shop.payments",
+            "file": "shop/checkout.py",
+            "line": 2,
+            "verdict": "allowed"
+          }
+        ],
+        "removed": []
+      },
+      "drift": 1,
+      "excluded": null,
+      "views": null,
+      "outside": [
+        {
+          "path": "README.md",
+          "added": 3,
+          "removed": 0
+        }
+      ]
+    }
+  },
+  {
+    "id": "storefront",
+    "language": "PHP",
+    "title": "storefront: checkout starts using Payments",
+    "blurb": "A namespaced PHP shop adds Payments. Checkout\u2019s new use is allowed; Reports reading Storefront is drift.",
+    "summary": {
+      "base": "1f895432b2f21825ef76556acc5a4b8e92e0144c",
+      "head": "69ba560ec2d8053bf98da0f3dad215178a88338a",
+      "nodes": {
+        "added": [
+          "Shop.Payments",
+          "Shop.Reports"
+        ],
+        "removed": [],
+        "changed": [
+          "Shop.Checkout",
+          "Shop.Storefront"
+        ]
+      },
+      "edges": {
+        "added": [
+          {
+            "src": "Shop.Checkout",
+            "dst": "Shop.Payments",
+            "file": "Shop/Checkout.php",
+            "line": 5,
+            "verdict": "allowed"
+          },
+          {
+            "src": "Shop.Reports",
+            "dst": "Shop.Catalog",
+            "file": "Shop/Reports.php",
+            "line": 4,
+            "verdict": "allowed"
+          },
+          {
+            "src": "Shop.Reports",
+            "dst": "Shop.Payments",
+            "file": "Shop/Reports.php",
+            "line": 5,
+            "verdict": "allowed"
+          },
+          {
+            "src": "Shop.Reports",
+            "dst": "Shop.Storefront",
+            "file": "Shop/Reports.php",
+            "line": 6,
+            "verdict": "drift"
+          }
+        ],
+        "removed": []
+      },
+      "drift": 1,
+      "excluded": null,
+      "views": null,
+      "outside": []
+    }
+  }
+]

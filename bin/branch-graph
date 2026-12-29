@@ -39,6 +39,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out", type=Path, required=True, help="page.html; page.mmd is written beside it")
     p.add_argument("--json", type=Path, help="machine-readable summary: nodes, new and removed edges with verdicts, drift count, changed files outside the graph")
     p.add_argument("--fail-on-drift", action="store_true", help="exit 1 when a new import has the verdict drift; the page and output are still written")
+    p.add_argument("--title", help="page title; default: <repo> <short-head> branch graph")
     args = p.parse_args(argv)
 
     try:
@@ -76,7 +77,7 @@ def main(argv: list[str] | None = None) -> int:
     notes = json.loads(args.notes.read_text()) if args.notes else {}
     verdicts = {e.key: verdict(e, rules) for e in bd.edges_added}
 
-    title = f"{Path(source.repo).name} {source.short(args.head)} branch graph"
+    title = args.title or f"{Path(source.repo).name} {source.short(args.head)} branch graph"
     subtitle = f"{source.short(base)} → {source.short(args.head)}  ·  root {args.root}  ·  depth {args.depth}"
     stem = args.out.with_suffix("")
     # A previous run's diagrams would be render-checked as this run's.
@@ -101,8 +102,13 @@ def main(argv: list[str] | None = None) -> int:
         files_of.setdefault(module, []).append(path)
     changed_files = set(bd.numstat)
     hunks = {m: source.hunks(base, args.head, sorted(set(files_of.get(m, [])) & changed_files)) for m in shown}
+    # Full file behind each expansion header: head, or base when the branch removed the file.
+    need = sorted({p for m in shown for p in files_of.get(m, []) if p in changed_files and bd.numstat.get(p) is not None})
+    sources = source.read_all(args.head, [p for p in need if p in bd.head.files])
+    sources.update(source.read_all(base, [p for p in need if p not in bd.head.files]))
+    sources = {p: text for p, text in sources.items() if "\0" not in text}
 
-    args.out.write_text(render.page(bd, title, subtitle, diagrams, verdicts, notes, hunks, shown, rest, colors, excluded, report))
+    args.out.write_text(render.page(bd, title, subtitle, diagrams, verdicts, notes, hunks, shown, rest, colors, excluded, report, sources))
     for path, (_, mmd, _) in zip(files, diagrams):
         path.write_text(mmd)
 

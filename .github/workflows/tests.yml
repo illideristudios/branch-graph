@@ -22,3 +22,4 @@ jobs:
       # The optional metrics providers; without them the suite skips tests, and a skipped test is not a pass.
       - run: pip install -r requirements-dev.txt
       - run: python3 -m unittest discover -s tests
+      - run: python3 examples/build.py

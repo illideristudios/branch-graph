@@ -5,7 +5,7 @@ description: Use when a branch or pull request is opened, or when someone asks f
 
 # branch-graph
 
-Draws a branch's diff at module level: modules added (green), removed (red, dashed) and changed (`+N −M` lines), import edges added (thick) and removed (dashed), and drift (orange) where an `import-rules` block exists and no rule allows a new edge. Clicking a module highlights its imports; its panel lists every connection both ways and its diff, file by file with line numbers. Every arrow and every edge row links to the line that created it. It reads both revisions with `git ls-tree` and `git cat-file`, so nothing is checked out.
+Draws a branch's diff at module level: modules added (green), removed (red, dashed) and changed (`+N −M` lines), import edges added (thick) and removed (dashed), and drift (orange) where an `import-rules` block exists and no rule allows a new edge. Clicking a module highlights its imports; its panel lists every connection both ways and its diff, file by file with line numbers and syntax highlighting for Python, PHP, Swift and Rust. Each file's header expands to the full file; the same header collapses it back to the changes. Every arrow and every edge row links to the line that created it. It reads both revisions with `git ls-tree` and `git cat-file`, so nothing is checked out.
 
 The tool is `bin/branch-graph` two levels above this skill's base directory. Languages are modules in `lib/branch_graph/languages/`; Python, PHP, Swift and Rust ship.
 
@@ -18,6 +18,7 @@ The tool is `bin/branch-graph` two levels above this skill's base directory. Lan
    ```
 
    - `--base` defaults to `git merge-base origin/main HEAD`, and `--head` to `HEAD`. For a merged PR, pass `--base $(git merge-base <merge>^1 <merge>^2) --head <merge>^2`. Passing `<merge>^1` itself as the base also shows every PR merged to main after the branch began, reversed, as if this branch had removed them.
+   - `--title TEXT` names the page. The default is `<repo> <short-head> branch graph`.
 
      ```
      M := a merge commit      B := the branch's fork point, git merge-base M^1 M^2
@@ -50,7 +51,7 @@ The tool is `bin/branch-graph` two levels above this skill's base directory. Lan
    - `--json PATH` writes a machine-readable summary with full base/head commit SHAs, added/removed/changed nodes, new edges with verdicts, removed edges with no verdict, drift count, excluded count, view count, and `outside`: each changed file outside the graph with its lines added and removed.
    - `--fail-on-drift` needs a `--rules` file that holds an `import-rules` block and exits 1 when a new import has the verdict `drift`; the page and output are still written.
 
-   - `--colors colors.json` overrides the palette, for the page and the diagram alike: `{"light": {"add": "#1f8a4c"}, "dark": {"bg": "#000000"}}`. The tokens are `bg surface ink muted rule edge accent accent-bg add add-bg del del-bg drift drift-bg hdr`; an unknown token, or a value holding `;`, `:`, braces, quotes or angle brackets, is a usage error. With `--max-nodes` it colors every view.
+   - `--colors colors.json` overrides the palette, for the page and the diagram alike: `{"light": {"add": "#1f8a4c"}, "dark": {"bg": "#000000"}}`. The tokens are `bg surface ink muted rule edge accent accent-bg add add-bg del del-bg drift drift-bg hdr kw str com num fn ty var`; an unknown token, or a value holding `;`, `:`, braces, quotes or angle brackets, is a usage error. With `--max-nodes` it colors every view.
    - **Metrics** come from optional libraries in the Python that runs the tool (`lizard`: complexity, lines and parameters per function, plus duplication; `radon`: Python maintainability index). Without them the page says what to install and still shows coverage. Only functions whose lines the branch changed are scored, before → after, grouped by class in each module's panel; each module's box gets a line such as `cx +3 · cov 62% · dup 1`.
    - `--coverage REPORT` (repeatable) reads a Cobertura, Clover or LCOV report of the head revision (`coverage xml`, `coverage lcov`, PHPUnit `--coverage-cobertura`/`--coverage-clover`, `llvm-cov export -format=lcov`). Branch-graph never runs tests. Module coverage is diff coverage: the share of changed, executable lines that ran. Function coverage covers the function's whole body.
    - `--dup-scope changed|modules|root` is where copies of changed code are looked for; the default `modules` scans the files of every module the branch touched. `root` is thorough but slow: the whole OpenEMR tree takes 92 s.

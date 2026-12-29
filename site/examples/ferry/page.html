@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ferry: layout lands in the crate</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root {
+  --bg: #f5f6f8; --surface: #ffffff; --ink: #1b2230; --muted: #5e6878; --rule: #d9dde4; --edge: #6b7483; --accent: #2f5bd3; --accent-bg: #e6ebf7; --add: #1f8a4c; --add-bg: #e3f4ea; --del: #c23b3b; --del-bg: #fbe8e8; --drift: #c2410c; --drift-bg: #fdebdf; --hdr: #6b56c4; --kw: #6d28d9; --str: #0f766e; --com: #5e6878; --num: #b45309; --fn: #1d4ed8; --ty: #0e7490; --var: #9a3412;
+  --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark; --bg: #12151b; --surface: #1a1f28; --ink: #e4e8ef; --muted: #98a2b3; --rule: #2a313d; --edge: #7d8799; --accent: #7aa2ff; --accent-bg: #1c2742; --add: #4cc27e; --add-bg: #173323; --del: #f07070; --del-bg: #3a1a1c; --drift: #fb923c; --drift-bg: #3a2414; --hdr: #b4a5f5; --kw: #c4b5fd; --str: #5eead4; --com: #98a2b3; --num: #fbbf24; --fn: #93c5fd; --ty: #67e8f9; --var: #fdba74; } }
+:root[data-theme="dark"] { color-scheme: dark; --bg: #12151b; --surface: #1a1f28; --ink: #e4e8ef; --muted: #98a2b3; --rule: #2a313d; --edge: #7d8799; --accent: #7aa2ff; --accent-bg: #1c2742; --add: #4cc27e; --add-bg: #173323; --del: #f07070; --del-bg: #3a1a1c; --drift: #fb923c; --drift-bg: #3a2414; --hdr: #b4a5f5; --kw: #c4b5fd; --str: #5eead4; --com: #98a2b3; --num: #fbbf24; --fn: #93c5fd; --ty: #67e8f9; --var: #fdba74; }
+html { color-scheme: light dark; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 var(--sans); }
+main { max-width: 1100px; margin: 0 auto; padding: 28px 16px 64px; display: grid; gap: 28px; }
+main > * { min-width: 0; }  /* a grid item grows to its widest table otherwise, and the page scrolls sideways on a phone */
+h1 { font-size: 1.5rem; font-weight: 600; margin: 0; text-wrap: balance; }
+h2 { font-size: .78rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }
+header { display: grid; gap: 10px; }
+.mono { font-family: var(--mono); font-size: .86em; }
+.muted { color: var(--muted); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: .8rem; font-weight: 500; font-variant-numeric: tabular-nums; border: 1px solid var(--rule); color: var(--muted); }
+.pill.added, .pill.allowed { color: var(--add); background: var(--add-bg); border-color: transparent; }
+.pill.removed { color: var(--del); background: var(--del-bg); border-color: transparent; }
+.pill.drift { color: var(--drift); background: var(--drift-bg); border-color: transparent; }
+.pill.changed { color: var(--accent); border-color: var(--accent); }
+.scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; }
+.graph { padding: 16px; min-height: 120px; }
+.graph .drawing { margin: 0; }
+.graph .mmd-fallback { margin: 8px 0 0; white-space: pre; overflow-x: auto; font: 12.5px/1.5 var(--mono); }
+.graph svg { max-width: none; }
+/* !important throughout: Mermaid scopes its own theme rules to the diagram's id, which outranks any class rule here. */
+.graph svg .flowchart-link { stroke: var(--edge) !important; stroke-opacity: .35; }
+.graph svg .flowchart-link.k-new { stroke: var(--add) !important; stroke-opacity: 1; stroke-width: 2.5px !important; }
+.graph svg .flowchart-link.k-removed { stroke: var(--del) !important; stroke-opacity: 1; }
+.graph svg .flowchart-link.k-drift { stroke: var(--drift) !important; stroke-opacity: 1; stroke-width: 3px !important; }
+.graph svg .marker { fill: var(--edge) !important; stroke: var(--edge) !important; }
+.graph svg .node rect, .graph svg .node polygon { fill: var(--surface) !important; stroke: var(--ink) !important; stroke-width: 1.25px !important; }
+.graph svg .node.added rect { fill: var(--add-bg) !important; stroke: var(--add) !important; }
+.graph svg .node.removed rect { fill: var(--del-bg) !important; stroke: var(--del) !important; }
+.graph svg .node.changed rect { fill: var(--accent-bg) !important; stroke: var(--accent) !important; }
+.graph svg .nodeLabel { color: var(--ink) !important; text-align: left; }
+.graph svg .nodeLabel b { font-weight: 600; }
+.graph svg .nodeLabel .facts { color: var(--muted); font-size: 11px; }
+.graph svg .node.context rect { fill: none !important; stroke: var(--rule) !important; stroke-dasharray: 4 3; }
+.graph svg .nodeLabel a { color: var(--ink); text-decoration: none; }
+.graph svg .nodeLabel a:hover { text-decoration: underline; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+tr:last-child td { border-bottom: 0; }
+.modules { display: grid; gap: 8px; }
+details { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; scroll-margin-top: 16px; }
+details[open] { border-color: var(--accent); }
+summary { cursor: pointer; padding: 10px 14px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pad { margin: 0; padding: 10px 14px; border-top: 1px solid var(--rule); }
+.conn { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 4px 24px; padding: 10px 14px; border-top: 1px solid var(--rule); }
+.conn h3 { font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; margin: 0 0 4px; }
+.conn ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 16rem; overflow-y: auto; }
+.conn li { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+a { color: var(--accent); text-underline-offset: 2px; }
+.file { border-top: 1px solid var(--rule); }
+.fname { padding: 8px 14px; background: var(--bg); position: sticky; left: 0; }
+button.fname { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; width: 100%; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+button.fname .hint { color: var(--accent); font-size: 12px; }
+button.fname:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.file .hint.less, .file pre.full { display: none; }
+.file.open .hint.more, .file.open pre.hunks { display: none; }
+.file.open .hint.less { display: inline; }
+.file.open pre.full { display: block; }
+pre.diff { margin: 0; padding: 4px 0 10px; overflow-x: auto; font: 12.5px/1.5 var(--mono); }
+pre.diff .l { display: block; min-width: max-content; padding-right: 14px; white-space: pre; }
+pre.diff .l i { display: inline-block; width: 4.5ch; padding-right: 1ch; text-align: right; font-style: normal; color: var(--muted); user-select: none; }
+pre.diff .add { background: var(--add-bg); }
+pre.diff .del { background: var(--del-bg); }
+pre.diff .hdr { color: var(--hdr); padding-left: 11ch; margin-top: 6px; }
+pre.diff .meta { color: var(--muted); padding-left: 11ch; }
+pre.diff .kw { color: var(--kw); }
+pre.diff .str { color: var(--str); }
+pre.diff .com { color: var(--com); font-style: italic; }
+pre.diff .num { color: var(--num); }
+pre.diff .fn { color: var(--fn); }
+pre.diff .ty { color: var(--ty); }
+pre.diff .var { color: var(--var); }
+.flash { outline: 2px solid var(--accent); outline-offset: -2px; }
+.view + .view { margin-top: 20px; }
+.view h3 { font-size: .9rem; font-weight: 600; margin: 0 0 6px; }
+.legend { margin: 10px 0 0; color: var(--muted); font-size: .8rem; }
+.legend ul { display: flex; flex-wrap: wrap; gap: 6px 14px; list-style: none; margin: 0; padding: 0; }
+.legend li { display: inline-flex; align-items: center; gap: 6px; }
+.legend .box { width: 11px; height: 11px; border-radius: 2px; border: 1.5px solid var(--ink); background: var(--surface); }
+.legend .box.added { border-color: var(--add); background: var(--add-bg); }
+.legend .box.removed { border-color: var(--del); border-style: dashed; background: var(--del-bg); }
+.legend .box.changed { border-color: var(--accent); background: var(--accent-bg); }
+.legend .box.listed { border-color: var(--rule); border-style: dashed; background: none; }
+.legend .line { width: 18px; border-top: 2px solid var(--edge); }
+.legend .line.new { border-top-width: 3px; border-color: var(--add); }
+.legend .line.drift { border-top-width: 3px; border-color: var(--drift); }
+.legend .line.gone { border-top-style: dashed; border-color: var(--del); }
+.legend p { margin: 6px 0 0; }
+.outside { margin-top: 12px; }
+.focus { margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; }
+.focus[hidden] { display: none; }
+.focus button { font: inherit; font-size: .85rem; color: var(--muted); background: none; border: 1px solid var(--rule); border-radius: 999px; padding: 0 10px; cursor: pointer; }
+.graph .focusing .flowchart-link:not(.hl) { opacity: .1; }
+.graph .focusing .node:not(.hl) { opacity: .3; }
+.graph .flowchart-link.hl { stroke-width: 3px !important; stroke-opacity: 1; }
+.graph .hit { stroke: transparent !important; stroke-width: 14px !important; fill: none; pointer-events: stroke; cursor: pointer; }
+.graph .node { cursor: pointer; }
+td.num, th { font-variant-numeric: tabular-nums; }
+td.num { white-space: nowrap; }
+td.worse { color: var(--del); }
+td.better { color: var(--add); }
+tr.cls td { background: var(--bg); }
+.metrics { padding: 10px 14px; border-top: 1px solid var(--rule); }
+.metrics h3 { font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; margin: 0 0 6px; }
+.metrics ul { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
+code { font-family: var(--mono); font-size: .86em; }
+</style>
+<noscript>
+<style>.graph, .legend { display: none; } .mmd { display: block !important; white-space: pre; overflow: auto; padding: 16px; margin: 0; font: 12.5px/1.5 var(--mono); }</style>
+<p class="muted">JavaScript is off, so the diagram source is shown.</p>
+</noscript>
+</head>
+<body>
+<main>
+  <header>
+    <h1>ferry: layout lands in the crate</h1>
+    <div class="muted mono">633f873 → fffc9e9  ·  root .  ·  depth 2</div>
+    <div class="chips"><span class="pill added">+1 modules</span><span class="pill removed">−0 modules</span><span class="pill changed">~3 changed</span><span class="pill context">+4 / −0 edges</span><span class="pill drift">1 drift</span></div>
+  </header>
+  <section>
+    <h2>Module graph</h2>
+<div class="view"><div class="scroll"><div class="graph" id="graph" data-first="0"><p class="muted drawing">Drawing the module graph…</p></div></div><p class="focus" hidden></p>
+<pre class="mmd" hidden>flowchart LR
+  n0[&quot;&lt;b&gt;ferry&lt;/b&gt;&lt;br/&gt;&lt;span class=&#x27;facts&#x27;&gt;+3 −0&lt;/span&gt;&lt;br/&gt;&lt;span class=&#x27;facts&#x27;&gt;cov 100%&lt;/span&gt;&quot;]:::changed
+  n1[&quot;&lt;b&gt;ferry.graph&lt;/b&gt;&quot;]
+  n2[&quot;&lt;b&gt;ferry.layout&lt;/b&gt;&lt;br/&gt;&lt;span class=&#x27;facts&#x27;&gt;cx +1 · cov 100%&lt;/span&gt;&quot;]:::added
+  n3[&quot;&lt;b&gt;ferry.parse&lt;/b&gt;&lt;br/&gt;&lt;span class=&#x27;facts&#x27;&gt;+3 −1&lt;/span&gt;&lt;br/&gt;&lt;span class=&#x27;facts&#x27;&gt;cx +1 · cov 100%&lt;/span&gt;&quot;]:::changed
+  n4[&quot;&lt;b&gt;ferry.render&lt;/b&gt;&lt;br/&gt;&lt;span class=&#x27;facts&#x27;&gt;+4 −3&lt;/span&gt;&lt;br/&gt;&lt;span class=&#x27;facts&#x27;&gt;cx +0 · cov 100%&lt;/span&gt;&quot;]:::changed
+  n0 ==&gt; n4
+  n2 ==&gt; n1
+  n3 --&gt; n1
+  n3 ==&gt; n2
+  n4 --&gt; n1
+  n4 ==&gt; n2
+  n4 --&gt; n3
+  click n0 href &quot;#n-0&quot; _self
+  click n1 href &quot;#n-1&quot; _self
+  click n2 href &quot;#n-2&quot; _self
+  click n3 href &quot;#n-3&quot; _self
+  click n4 href &quot;#n-4&quot; _self
+  classDef added stroke-width:2px
+  classDef removed stroke-width:2px,stroke-dasharray:5 3
+  classDef changed stroke-width:2px
+  linkStyle default interpolate step
+  linkStyle 3 stroke-width:3px
+</pre></div>
+    <div class="legend">
+      <ul>
+        <li><i class="box added" aria-hidden="true"></i>new</li>
+        <li><i class="box removed" aria-hidden="true"></i>removed</li>
+        <li><i class="box changed" aria-hidden="true"></i>changed <span class="mono">+N −M</span></li>
+        <li><i class="line new" aria-hidden="true"></i>new import</li>
+        <li><i class="line drift" aria-hidden="true"></i>drift</li>
+        <li><i class="line gone" aria-hidden="true"></i>import removed</li>
+        <li><i class="box listed" aria-hidden="true"></i>untouched neighbor ×N</li>
+      </ul>
+      <p>Dashed boxes list untouched neighbors. Click a module to highlight its imports; click an arrow for the line that created it. </p>
+    </div>
+    
+  </section>
+  <section>
+    <h2>Import edges</h2>
+    <div class="scroll"><table><thead><tr><th>Edge</th><th>Created at</th><th>Verdict</th><th>Why</th></tr></thead><tbody>
+<tr><td class="mono">ferry.layout -&gt; ferry.graph</td><td><a class="mono" href="#f1-5">src/layout.rs:1</a></td><td><span class="pill allowed">allowed</span></td><td></td></tr>
+<tr><td class="mono">ferry -&gt; ferry.render</td><td><a class="mono" href="#f0-9">src/lib.rs:6</a></td><td><span class="pill allowed">allowed</span></td><td>the crate re-exports draw as its public entry</td></tr>
+<tr><td class="mono">ferry.parse -&gt; ferry.layout</td><td><a class="mono" href="#f2-5">src/parse.rs:2</a></td><td><span class="pill drift">drift</span></td><td>the parser now asks layout for a default box size</td></tr>
+<tr><td class="mono">ferry.render -&gt; ferry.layout</td><td><a class="mono" href="#f3-5">src/render.rs:2</a></td><td><span class="pill allowed">allowed</span></td><td>draw() places nodes before it writes the SVG</td></tr>
+    </tbody></table></div>
+  </section>
+  <section id="metrics"><h2>Metrics</h2><p class="muted">lizard 1.24.1: complexity, lines and parameters per function; duplication; radon 6.0.1: maintainability index per Python file; coverage from coverage.lcov.</p><div class="scroll"><table><thead><tr><th>Module</th><th>Functions touched</th><th>Complexity Δ</th><th>Worst complexity</th><th>Duplication written</th><th>Diff coverage</th></tr></thead><tbody><tr><td><a class="mono" href="#n-0">ferry</a></td><td class="num">0</td><td class="num">+0</td><td class="num">—</td><td class="num">0</td><td class="num">100%</td></tr><tr><td><a class="mono" href="#n-2">ferry.layout</a></td><td class="num">1</td><td class="num worse">+1</td><td class="num">1</td><td class="num">0</td><td class="num">100%</td></tr><tr><td><a class="mono" href="#n-3">ferry.parse</a></td><td class="num">1</td><td class="num worse">+1</td><td class="num">4</td><td class="num">0</td><td class="num">100%</td></tr><tr><td><a class="mono" href="#n-4">ferry.render</a></td><td class="num">1</td><td class="num">+0</td><td class="num">1</td><td class="num">0</td><td class="num">100%</td></tr></tbody></table></div></section>
+  <section>
+    <h2>Modules</h2>
+    <div class="modules">
+<details id="n-0"><summary><span class="mono">ferry</span> <span class="pill changed">changed</span> <span class="mono muted">+3 −0</span></summary><div class="conn"><div><h3>Imports <span class="muted">1</span></h3><ul><li><a class="mono" href="#n-4">ferry.render</a> <span class="pill added">new</span> <a class="mono" href="#f0-9">src/lib.rs:6</a></li></ul></div><div><h3>Imported by <span class="muted">0</span></h3><ul><li class=muted>none</li></ul></div></div><div class="file" id="f0"><button type="button" class="fname mono" aria-expanded="false">src/lib.rs <span class="muted">+3 −0</span><span class="hint more">full file</span><span class="hint less">changes</span></button><pre class="diff hunks"><span class="l hdr">@@ -1,3 +1,6 @@</span><span class="l ctx" id="f0-4" data-o="1" data-n="1"><i>1</i><i>1</i> <span class="kw">pub</span> <span class="kw">mod</span> graph;</span><span class="l add" id="f0-5" data-n="2"><i></i><i>2</i>+<span class="kw">pub</span> <span class="kw">mod</span> layout;</span><span class="l ctx" id="f0-6" data-o="2" data-n="3"><i>2</i><i>3</i> <span class="kw">pub</span> <span class="kw">mod</span> parse;</span><span class="l ctx" id="f0-7" data-o="3" data-n="4"><i>3</i><i>4</i> <span class="kw">pub</span> <span class="kw">mod</span> render;</span><span class="l add" id="f0-8" data-n="5"><i></i><i>5</i>+</span><span class="l add" id="f0-9" data-n="6"><i></i><i>6</i>+<span class="kw">pub</span> <span class="kw">use</span> <span class="kw">crate</span>::render::draw;</span></pre><pre class="diff full"><span class="l ctx" id="f0-n1" data-n="1"><i></i><i>1</i> <span class="kw">pub</span> <span class="kw">mod</span> graph;</span><span class="l add" id="f0-n2" data-n="2"><i></i><i>2</i>+<span class="kw">pub</span> <span class="kw">mod</span> layout;</span><span class="l ctx" id="f0-n3" data-n="3"><i></i><i>3</i> <span class="kw">pub</span> <span class="kw">mod</span> parse;</span><span class="l ctx" id="f0-n4" data-n="4"><i></i><i>4</i> <span class="kw">pub</span> <span class="kw">mod</span> render;</span><span class="l add" id="f0-n5" data-n="5"><i></i><i>5</i>+</span><span class="l add" id="f0-n6" data-n="6"><i></i><i>6</i>+<span class="kw">pub</span> <span class="kw">use</span> <span class="kw">crate</span>::render::draw;</span></pre></div></details>
+<details id="n-1"><summary><span class="mono">ferry.graph</span> <span class="pill context">context</span></summary><div class="conn"><div><h3>Imports <span class="muted">0</span></h3><ul><li class=muted>none</li></ul></div><div><h3>Imported by <span class="muted">3</span></h3><ul><li><a class="mono" href="#n-2">ferry.layout</a> <span class="pill added">new</span> <a class="mono" href="#f1-5">src/layout.rs:1</a></li><li><a class="mono" href="#n-3">ferry.parse</a> <a class="mono" href="#f2-4">src/parse.rs:1</a></li><li><a class="mono" href="#n-4">ferry.render</a> <a class="mono" href="#f3-4">src/render.rs:1</a></li></ul></div></div><p class="muted pad">No changes in this module.</p></details>
+<details id="n-2"><summary><span class="mono">ferry.layout</span> <span class="pill added">added</span></summary><div class="conn"><div><h3>Imports <span class="muted">1</span></h3><ul><li><a class="mono" href="#n-1">ferry.graph</a> <span class="pill added">new</span> <a class="mono" href="#f1-5">src/layout.rs:1</a></li></ul></div><div><h3>Imported by <span class="muted">2</span></h3><ul><li><a class="mono" href="#n-3">ferry.parse</a> <span class="pill added">new</span> <a class="mono" href="#f2-5">src/parse.rs:2</a></li><li><a class="mono" href="#n-4">ferry.render</a> <span class="pill added">new</span> <a class="mono" href="#f3-5">src/render.rs:2</a></li></ul></div></div><div class="metrics"><h3>Functions touched</h3><div class="scroll"><table><thead><tr><th>Function</th><th>Complexity</th><th>Lines</th><th>Params</th><th>Coverage</th></tr></thead><tbody><tr class="cls"><td colspan="5" class="mono"><span class="muted">src/layout.rs</span></td></tr><tr><td><a class="mono" href="#f1-9" title="src/layout.rs:5">place <span class="pill added">new</span></a></td><td class="num">— → 1</td><td class="num">— → 8</td><td class="num">— → 1</td><td class="num">100%</td></tr></tbody></table></div></div><div class="file" id="f1"><button type="button" class="fname mono" aria-expanded="false">src/layout.rs <span class="muted">+12 −0</span><span class="hint more">full file</span><span class="hint less">changes</span></button><pre class="diff hunks"><span class="l meta">new file mode 100644</span><span class="l hdr">@@ -0,0 +1,12 @@</span><span class="l add" id="f1-5" data-n="1"><i></i><i>1</i>+<span class="kw">use</span> <span class="kw">crate</span>::graph::<span class="ty">Graph</span>;</span><span class="l add" id="f1-6" data-n="2"><i></i><i>2</i>+</span><span class="l add" id="f1-7" data-n="3"><i></i><i>3</i>+<span class="kw">pub</span> <span class="kw">const</span> <span class="ty">BOX</span>: usize = <span class="num">24</span>;</span><span class="l add" id="f1-8" data-n="4"><i></i><i>4</i>+</span><span class="l add" id="f1-9" data-n="5"><i></i><i>5</i>+<span class="kw">pub</span> <span class="kw">fn</span> <span class="fn">place</span>(graph: &amp;<span class="ty">Graph</span>) -&gt; <span class="ty">Vec</span>&lt;(<span class="ty">String</span>, i32, i32)&gt; {</span><span class="l add" id="f1-10" data-n="6"><i></i><i>6</i>+    graph</span><span class="l add" id="f1-11" data-n="7"><i></i><i>7</i>+        .nodes</span><span class="l add" id="f1-12" data-n="8"><i></i><i>8</i>+        .<span class="fn">iter</span>()</span><span class="l add" id="f1-13" data-n="9"><i></i><i>9</i>+        .<span class="fn">enumerate</span>()</span><span class="l add" id="f1-14" data-n="10"><i></i><i>10</i>+        .<span class="fn">map</span>(|(i, n)| (n.id.<span class="fn">clone</span>(), (i <span class="kw">as</span> i32) * <span class="num">80</span>, <span class="num">0</span>))</span><span class="l add" id="f1-15" data-n="11"><i></i><i>11</i>+        .<span class="fn">collect</span>()</span><span class="l add" id="f1-16" data-n="12"><i></i><i>12</i>+}</span></pre><pre class="diff full"><span class="l add" id="f1-n1" data-n="1"><i></i><i>1</i>+<span class="kw">use</span> <span class="kw">crate</span>::graph::<span class="ty">Graph</span>;</span><span class="l add" id="f1-n2" data-n="2"><i></i><i>2</i>+</span><span class="l add" id="f1-n3" data-n="3"><i></i><i>3</i>+<span class="kw">pub</span> <span class="kw">const</span> <span class="ty">BOX</span>: usize = <span class="num">24</span>;</span><span class="l add" id="f1-n4" data-n="4"><i></i><i>4</i>+</span><span class="l add" id="f1-n5" data-n="5"><i></i><i>5</i>+<span class="kw">pub</span> <span class="kw">fn</span> <span class="fn">place</span>(graph: &amp;<span class="ty">Graph</span>) -&gt; <span class="ty">Vec</span>&lt;(<span class="ty">String</span>, i32, i32)&gt; {</span><span class="l add" id="f1-n6" data-n="6"><i></i><i>6</i>+    graph</span><span class="l add" id="f1-n7" data-n="7"><i></i><i>7</i>+        .nodes</span><span class="l add" id="f1-n8" data-n="8"><i></i><i>8</i>+        .<span class="fn">iter</span>()</span><span class="l add" id="f1-n9" data-n="9"><i></i><i>9</i>+        .<span class="fn">enumerate</span>()</span><span class="l add" id="f1-n10" data-n="10"><i></i><i>10</i>+        .<span class="fn">map</span>(|(i, n)| (n.id.<span class="fn">clone</span>(), (i <span class="kw">as</span> i32) * <span class="num">80</span>, <span class="num">0</span>))</span><span class="l add" id="f1-n11" data-n="11"><i></i><i>11</i>+        .<span class="fn">collect</span>()</span><span class="l add" id="f1-n12" data-n="12"><i></i><i>12</i>+}</span></pre></div></details>
+<details id="n-3"><summary><span class="mono">ferry.parse</span> <span class="pill changed">changed</span> <span class="mono muted">+3 −1</span></summary><div class="conn"><div><h3>Imports <span class="muted">2</span></h3><ul><li><a class="mono" href="#n-2">ferry.layout</a> <span class="pill added">new</span> <a class="mono" href="#f2-5">src/parse.rs:2</a></li><li><a class="mono" href="#n-1">ferry.graph</a> <a class="mono" href="#f2-4">src/parse.rs:1</a></li></ul></div><div><h3>Imported by <span class="muted">1</span></h3><ul><li><a class="mono" href="#n-4">ferry.render</a> <a class="mono" href="#f3-6">src/render.rs:3</a></li></ul></div></div><div class="metrics"><h3>Functions touched</h3><div class="scroll"><table><thead><tr><th>Function</th><th>Complexity</th><th>Lines</th><th>Params</th><th>Coverage</th></tr></thead><tbody><tr class="cls"><td colspan="5" class="mono"><span class="muted">src/parse.rs</span></td></tr><tr><td><a class="mono" href="#f2-7" title="src/parse.rs:4">parse</a></td><td class="num worse">3 → 4</td><td class="num worse">9 → 10</td><td class="num">1</td><td class="num">100%</td></tr></tbody></table></div></div><div class="file" id="f2"><button type="button" class="fname mono" aria-expanded="false">src/parse.rs <span class="muted">+3 −1</span><span class="hint more">full file</span><span class="hint less">changes</span></button><pre class="diff hunks"><span class="l hdr">@@ -1,10 +1,12 @@</span><span class="l ctx" id="f2-4" data-o="1" data-n="1"><i>1</i><i>1</i> <span class="kw">use</span> <span class="kw">crate</span>::graph::<span class="ty">Graph</span>;</span><span class="l add" id="f2-5" data-n="2"><i></i><i>2</i>+<span class="kw">use</span> <span class="kw">crate</span>::layout::<span class="ty">BOX</span>;</span><span class="l ctx" id="f2-6" data-o="2" data-n="3"><i>2</i><i>3</i> </span><span class="l ctx" id="f2-7" data-o="3" data-n="4"><i>3</i><i>4</i> <span class="kw">pub</span> <span class="kw">fn</span> <span class="fn">parse</span>(source: &amp;str) -&gt; <span class="ty">Graph</span> {</span><span class="l ctx" id="f2-8" data-o="4" data-n="5"><i>4</i><i>5</i>     <span class="kw">let</span> <span class="kw">mut</span> graph = <span class="ty">Graph</span>::<span class="fn">new</span>();</span><span class="l ctx" id="f2-9" data-o="5" data-n="6"><i>5</i><i>6</i>     <span class="kw">for</span> line <span class="kw">in</span> source.<span class="fn">lines</span>() {</span><span class="l ctx" id="f2-10" data-o="6" data-n="7"><i>6</i><i>7</i>         <span class="kw">if</span> <span class="kw">let</span> <span class="fn">Some</span>((id, label)) = line.<span class="fn">split_once</span>(<span class="str">&#x27;:&#x27;</span>) {</span><span class="l del" id="f2-11" data-o="7"><i>7</i><i></i>-            graph.<span class="fn">add_node</span>(id.<span class="fn">trim</span>(), label.<span class="fn">trim</span>());</span><span class="l add" id="f2-12" data-n="8"><i></i><i>8</i>+            <span class="kw">let</span> clipped = <span class="kw">if</span> label.<span class="fn">len</span>() &gt; <span class="ty">BOX</span> { &amp;label[..<span class="ty">BOX</span>] } <span class="kw">else</span> { label };</span><span class="l add" id="f2-13" data-n="9"><i></i><i>9</i>+            graph.<span class="fn">add_node</span>(id.<span class="fn">trim</span>(), clipped.<span class="fn">trim</span>());</span><span class="l ctx" id="f2-14" data-o="8" data-n="10"><i>8</i><i>10</i>         }</span><span class="l ctx" id="f2-15" data-o="9" data-n="11"><i>9</i><i>11</i>     }</span><span class="l ctx" id="f2-16" data-o="10" data-n="12"><i>10</i><i>12</i>     graph</span></pre><pre class="diff full"><span class="l ctx" id="f2-n1" data-n="1"><i></i><i>1</i> <span class="kw">use</span> <span class="kw">crate</span>::graph::<span class="ty">Graph</span>;</span><span class="l add" id="f2-n2" data-n="2"><i></i><i>2</i>+<span class="kw">use</span> <span class="kw">crate</span>::layout::<span class="ty">BOX</span>;</span><span class="l ctx" id="f2-n3" data-n="3"><i></i><i>3</i> </span><span class="l ctx" id="f2-n4" data-n="4"><i></i><i>4</i> <span class="kw">pub</span> <span class="kw">fn</span> <span class="fn">parse</span>(source: &amp;str) -&gt; <span class="ty">Graph</span> {</span><span class="l ctx" id="f2-n5" data-n="5"><i></i><i>5</i>     <span class="kw">let</span> <span class="kw">mut</span> graph = <span class="ty">Graph</span>::<span class="fn">new</span>();</span><span class="l ctx" id="f2-n6" data-n="6"><i></i><i>6</i>     <span class="kw">for</span> line <span class="kw">in</span> source.<span class="fn">lines</span>() {</span><span class="l ctx" id="f2-n7" data-n="7"><i></i><i>7</i>         <span class="kw">if</span> <span class="kw">let</span> <span class="fn">Some</span>((id, label)) = line.<span class="fn">split_once</span>(<span class="str">&#x27;:&#x27;</span>) {</span><span class="l add" id="f2-n8" data-n="8"><i></i><i>8</i>+            <span class="kw">let</span> clipped = <span class="kw">if</span> label.<span class="fn">len</span>() &gt; <span class="ty">BOX</span> { &amp;label[..<span class="ty">BOX</span>] } <span class="kw">else</span> { label };</span><span class="l add" id="f2-n9" data-n="9"><i></i><i>9</i>+            graph.<span class="fn">add_node</span>(id.<span class="fn">trim</span>(), clipped.<span class="fn">trim</span>());</span><span class="l ctx" id="f2-n10" data-n="10"><i></i><i>10</i>         }</span><span class="l ctx" id="f2-n11" data-n="11"><i></i><i>11</i>     }</span><span class="l ctx" id="f2-n12" data-n="12"><i></i><i>12</i>     graph</span><span class="l ctx" id="f2-n13" data-n="13"><i></i><i>13</i> }</span></pre></div></details>
+<details id="n-4"><summary><span class="mono">ferry.render</span> <span class="pill changed">changed</span> <span class="mono muted">+4 −3</span></summary><div class="conn"><div><h3>Imports <span class="muted">3</span></h3><ul><li><a class="mono" href="#n-2">ferry.layout</a> <span class="pill added">new</span> <a class="mono" href="#f3-5">src/render.rs:2</a></li><li><a class="mono" href="#n-1">ferry.graph</a> <a class="mono" href="#f3-4">src/render.rs:1</a></li><li><a class="mono" href="#n-3">ferry.parse</a> <a class="mono" href="#f3-6">src/render.rs:3</a></li></ul></div><div><h3>Imported by <span class="muted">1</span></h3><ul><li><a class="mono" href="#n-0">ferry</a> <span class="pill added">new</span> <a class="mono" href="#f0-9">src/lib.rs:6</a></li></ul></div></div><div class="metrics"><h3>Functions touched</h3><div class="scroll"><table><thead><tr><th>Function</th><th>Complexity</th><th>Lines</th><th>Params</th><th>Coverage</th></tr></thead><tbody><tr class="cls"><td colspan="5" class="mono"><span class="muted">src/render.rs</span></td></tr><tr><td><a class="mono" href="#f3-8" title="src/render.rs:5">draw</a></td><td class="num">1</td><td class="num">9</td><td class="num">1</td><td class="num">100%</td></tr></tbody></table></div></div><div class="file" id="f3"><button type="button" class="fname mono" aria-expanded="false">src/render.rs <span class="muted">+4 −3</span><span class="hint more">full file</span><span class="hint less">changes</span></button><pre class="diff hunks"><span class="l hdr">@@ -1,12 +1,13 @@</span><span class="l ctx" id="f3-4" data-o="1" data-n="1"><i>1</i><i>1</i> <span class="kw">use</span> <span class="kw">crate</span>::graph::<span class="ty">Graph</span>;</span><span class="l add" id="f3-5" data-n="2"><i></i><i>2</i>+<span class="kw">use</span> <span class="kw">crate</span>::layout::place;</span><span class="l ctx" id="f3-6" data-o="2" data-n="3"><i>2</i><i>3</i> <span class="kw">use</span> <span class="kw">crate</span>::parse::parse;</span><span class="l ctx" id="f3-7" data-o="3" data-n="4"><i>3</i><i>4</i> </span><span class="l ctx" id="f3-8" data-o="4" data-n="5"><i>4</i><i>5</i> <span class="kw">pub</span> <span class="kw">fn</span> <span class="fn">draw</span>(source: &amp;str) -&gt; <span class="ty">String</span> {</span><span class="l ctx" id="f3-9" data-o="5" data-n="6"><i>5</i><i>6</i>     <span class="kw">let</span> graph = <span class="fn">parse</span>(source);</span><span class="l del" id="f3-10" data-o="6"><i>6</i><i></i>-    graph</span><span class="l del" id="f3-11" data-o="7"><i>7</i><i></i>-        .nodes</span><span class="l add" id="f3-12" data-n="7"><i></i><i>7</i>+    <span class="kw">let</span> placed = <span class="fn">place</span>(&amp;graph);</span><span class="l add" id="f3-13" data-n="8"><i></i><i>8</i>+    placed</span><span class="l ctx" id="f3-14" data-o="8" data-n="9"><i>8</i><i>9</i>         .<span class="fn">iter</span>()</span><span class="l del" id="f3-15" data-o="9"><i>9</i><i></i>-        .<span class="fn">map</span>(|n| format!(<span class="str">&quot;{}[{}]&quot;</span>, n.id, n.label))</span><span class="l add" id="f3-16" data-n="10"><i></i><i>10</i>+        .<span class="fn">map</span>(|(id, x, y)| format!(<span class="str">&quot;{id}@{x},{y}&quot;</span>))</span><span class="l ctx" id="f3-17" data-o="10" data-n="11"><i>10</i><i>11</i>         .collect::&lt;<span class="ty">Vec</span>&lt;_&gt;&gt;()</span><span class="l ctx" id="f3-18" data-o="11" data-n="12"><i>11</i><i>12</i>         .<span class="fn">join</span>(<span class="str">&quot;\n&quot;</span>)</span><span class="l ctx" id="f3-19" data-o="12" data-n="13"><i>12</i><i>13</i> }</span></pre><pre class="diff full"><span class="l ctx" id="f3-n1" data-n="1"><i></i><i>1</i> <span class="kw">use</span> <span class="kw">crate</span>::graph::<span class="ty">Graph</span>;</span><span class="l add" id="f3-n2" data-n="2"><i></i><i>2</i>+<span class="kw">use</span> <span class="kw">crate</span>::layout::place;</span><span class="l ctx" id="f3-n3" data-n="3"><i></i><i>3</i> <span class="kw">use</span> <span class="kw">crate</span>::parse::parse;</span><span class="l ctx" id="f3-n4" data-n="4"><i></i><i>4</i> </span><span class="l ctx" id="f3-n5" data-n="5"><i></i><i>5</i> <span class="kw">pub</span> <span class="kw">fn</span> <span class="fn">draw</span>(source: &amp;str) -&gt; <span class="ty">String</span> {</span><span class="l ctx" id="f3-n6" data-n="6"><i></i><i>6</i>     <span class="kw">let</span> graph = <span class="fn">parse</span>(source);</span><span class="l add" id="f3-n7" data-n="7"><i></i><i>7</i>+    <span class="kw">let</span> placed = <span class="fn">place</span>(&amp;graph);</span><span class="l add" id="f3-n8" data-n="8"><i></i><i>8</i>+    placed</span><span class="l ctx" id="f3-n9" data-n="9"><i></i><i>9</i>         .<span class="fn">iter</span>()</span><span class="l add" id="f3-n10" data-n="10"><i></i><i>10</i>+        .<span class="fn">map</span>(|(id, x, y)| format!(<span class="str">&quot;{id}@{x},{y}&quot;</span>))</span><span class="l ctx" id="f3-n11" data-n="11"><i></i><i>11</i>         .collect::&lt;<span class="ty">Vec</span>&lt;_&gt;&gt;()</span><span class="l ctx" id="f3-n12" data-n="12"><i></i><i>12</i>         .<span class="fn">join</span>(<span class="str">&quot;\n&quot;</span>)</span><span class="l ctx" id="f3-n13" data-n="13"><i></i><i>13</i> }</span><span class="l ctx" id="f3-n14" data-n="14"><i></i><i>14</i> </span><span class="l ctx" id="f3-n15" data-n="15"><i></i><i>15</i> <span class="kw">pub</span> <span class="kw">fn</span> <span class="fn">node_count</span>(graph: &amp;<span class="ty">Graph</span>) -&gt; usize {</span><span class="l ctx" id="f3-n16" data-n="16"><i></i><i>16</i>     graph.nodes.<span class="fn">len</span>()</span><span class="l ctx" id="f3-n17" data-n="17"><i></i><i>17</i> }</span></pre></div></details>
+    </div>
+  </section>
+</main>
+<script type="application/json" id="bg-data">{"links": [{"href": "f0-9", "title": "ferry -> ferry.render  src/lib.rs:6", "kind": "new"}, {"href": "f1-5", "title": "ferry.layout -> ferry.graph  src/layout.rs:1", "kind": "new"}, {"href": "f2-4", "title": "ferry.parse -> ferry.graph  src/parse.rs:1", "kind": "same"}, {"href": "f2-5", "title": "ferry.parse -> ferry.layout  src/parse.rs:2", "kind": "drift"}, {"href": "f3-4", "title": "ferry.render -> ferry.graph  src/render.rs:1", "kind": "same"}, {"href": "f3-5", "title": "ferry.render -> ferry.layout  src/render.rs:2", "kind": "new"}, {"href": "f3-6", "title": "ferry.render -> ferry.parse  src/render.rs:3", "kind": "same"}]}</script>
+<script type="module">
+// One module, so the code below runs after both imports; a failed load leaves window.mermaid unset and the source shown.
+try {
+  window.mermaid = (await import("https://cdn.jsdelivr.net/npm/mermaid@11.16.1/dist/mermaid.esm.min.mjs")).default;
+  window.mermaid.registerLayoutLoaders((await import("https://cdn.jsdelivr.net/npm/@mermaid-js/layout-elk@0.2.3/dist/mermaid-layout-elk.esm.min.mjs")).default);
+} catch (e) { window.mermaid = undefined; }
+(function () {
+  var root = document.documentElement;
+  var asked = new URLSearchParams(location.search).get("theme");
+  if (asked === "dark" || asked === "light") root.dataset.theme = asked;
+  var dark = root.dataset.theme === "dark" || (root.dataset.theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+  var data = JSON.parse(document.getElementById("bg-data").textContent);
+
+  function setOpen(file, open) {
+    file.classList.toggle("open", open);
+    var head = file.querySelector("button.fname");
+    if (head) head.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+  function go(id) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    var file = el.closest(".file");
+    // The hunk line is hidden while the full file is open. Land on the same head line there; a deleted line
+    // is not in that view, so close the expansion and show the hunk again.
+    if (file && file.classList.contains("open") && el.closest("pre.hunks")) {
+      var line = el.getAttribute("data-n");
+      var dest = line && file.querySelector('pre.full .l[data-n="' + line + '"]');
+      if (dest) el = dest; else setOpen(file, false);
+    }
+    for (var d = el; d; d = d.parentElement) if (d.tagName === "DETAILS") d.open = true;
+    el.scrollIntoView({ block: el.tagName === "DETAILS" ? "start" : "center" });
+    el.classList.add("flash");
+    setTimeout(function () { el.classList.remove("flash"); }, 1600);
+  }
+  document.addEventListener("click", function (ev) {
+    var head = ev.target.closest("button.fname");
+    if (head) {
+      var file = head.closest(".file");
+      setOpen(file, !file.classList.contains("open"));
+      return;
+    }
+    var a = ev.target.closest("a");
+    var href = a && (a.getAttribute("href") || a.getAttribute("xlink:href"));
+    if (!href || href.charAt(0) !== "#") return;
+    ev.preventDefault();
+    var graph = a.closest(".graph");
+    if (graph) focus(graph, href.slice(1)); else go(href.slice(1));
+  });
+  var graphs = document.querySelectorAll(".graph");
+  document.addEventListener("keydown", function (ev) { if (ev.key === "Escape") graphs.forEach(function (g) { focus(g, null); }); });
+
+  function focus(graph, panel) {
+    var svg = graph.querySelector("svg"), bar = graph.closest(".view").querySelector(".focus");
+    if (!svg) return;
+    var nid = panel && "n" + panel.slice(2);
+    if (!panel || svg.dataset.focus === nid) { svg.classList.remove("focusing"); delete svg.dataset.focus; bar.hidden = true; return; }
+    svg.dataset.focus = nid;
+    svg.classList.add("focusing");
+    var near = {}, out = 0, into = 0;
+    near[nid] = true;
+    svg.querySelectorAll("path.flowchart-link").forEach(function (p) {
+      // mermaid.render("g0", ...) prefixes every id, so L_n5_n7_0 arrives as g0-L_n5_n7_0.
+      var m = /(?:^|-)L_(n\d+)_(n\d+)_\d+$/.exec(p.id), on = !!m && (m[1] === nid || m[2] === nid);
+      p.classList.toggle("hl", on);
+      if (on) { near[m[1]] = near[m[2]] = true; if (m[1] === nid) out++; else into++; }
+    });
+    svg.querySelectorAll(".node").forEach(function (n) {
+      var m = /flowchart-(n\d+)-/.exec(n.id);
+      n.classList.toggle("hl", !!m && !!near[m[1]]);
+    });
+    var summary = document.querySelector("#" + panel + " summary .mono");
+    bar.innerHTML = "";
+    var b = document.createElement("strong"); b.className = "mono"; b.textContent = summary ? summary.textContent : panel;
+    var c = document.createElement("span"); c.className = "muted"; c.textContent = "imports " + out + " · imported by " + into + " drawn";
+    var l = document.createElement("a"); l.href = "#" + panel; l.textContent = "connections and diff ↓";
+    var x = document.createElement("button"); x.type = "button"; x.textContent = "clear";
+    x.addEventListener("click", function () { focus(graph, null); });
+    bar.append(b, c, l, x);
+    bar.hidden = false;
+  }
+
+  function arm(svg, first) {
+    // Mermaid draws links in source order; their ids number per node pair, not per diagram, so the position is the index.
+    svg.querySelectorAll("path.flowchart-link").forEach(function (p, j) {
+      var i = first + j, link = data.links[i];
+      if (!link) return;
+      p.classList.add("k-" + link.kind);
+      var hit = p.cloneNode(false);
+      hit.removeAttribute("id"); hit.removeAttribute("marker-end"); hit.removeAttribute("style");
+      hit.setAttribute("class", "hit"); hit.dataset.link = i;
+      var t = document.createElementNS("http://www.w3.org/2000/svg", "title"); t.textContent = link.title;
+      hit.appendChild(t);
+      p.parentNode.insertBefore(hit, p.nextSibling);
+    });
+  }
+
+  // The base theme takes the page's own tokens, so --colors and dark mode reach the parts the CSS above does not name.
+  var css = getComputedStyle(root), v = function (k) { return css.getPropertyValue("--" + k).trim(); };
+  if (window.mermaid) mermaid.initialize({ startOnLoad: false, securityLevel: "loose", theme: "base", layout: "elk", elk: { nodePlacementStrategy: "NETWORK_SIMPLEX" }, flowchart: { htmlLabels: true, nodeSpacing: 24, rankSpacing: 64 },
+    themeVariables: { darkMode: dark, background: v("surface"), primaryColor: v("surface"), primaryBorderColor: v("rule"),
+                       primaryTextColor: v("ink"), lineColor: v("edge"), fontFamily: v("mono"), fontSize: "13px" } });
+  // Mermaid sizes each box from its text, so it measures after the web font has loaded, not the fallback.
+  function fail(graph, text, why) {
+    graph.innerHTML = "";
+    var p = document.createElement("p"); p.className = "muted"; p.textContent = why;
+    var pre = document.createElement("pre"); pre.className = "mmd-fallback"; pre.textContent = text;
+    graph.append(p, pre);
+  }
+  (document.fonts ? document.fonts.ready : Promise.resolve()).then(function () { graphs.forEach(function (graph, k) {
+    var text = graph.closest(".view").querySelector(".mmd").textContent;
+    if (!window.mermaid) { fail(graph, text, "Mermaid did not load; the diagram source is below."); return; }
+    graph.addEventListener("click", function (ev) {
+      var hit = ev.target.closest(".hit");
+      if (hit) go(data.links[+hit.dataset.link].href);
+      else if (!ev.target.closest("a")) focus(graph, null);
+    });
+    mermaid.render("g" + k, text).then(function (r) { graph.innerHTML = r.svg; arm(graph.querySelector("svg"), +graph.dataset.first); })
+      .catch(function () { fail(graph, text, "The diagram did not draw; the source is below."); });
+  }); });
+})();
+</script>
+</body>
+</html>

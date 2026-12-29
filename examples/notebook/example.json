@@ -1,0 +1,25 @@
+{
+  "title": "notebook: Share lands as a target",
+  "language": "Swift",
+  "root": ".",
+  "depth": 1,
+  "blurb": "A Swift package adds a Share target. App importing Share is allowed; Search importing Share is drift.",
+  "notes": {
+    "App -> Share": "the toolbar now opens a share sheet",
+    "Share -> Notes": "a share sheet reads the open note",
+    "Search -> Share": "search results grew a share action"
+  },
+  "expect": {
+    "nodes": {
+      "added": ["Share"],
+      "removed": [],
+      "changed": ["App", "Search"]
+    },
+    "drift": 1,
+    "edges_added": [
+      {"src": "App", "dst": "Share", "verdict": "allowed"},
+      {"src": "Search", "dst": "Share", "verdict": "drift"},
+      {"src": "Share", "dst": "Notes", "verdict": "allowed"}
+    ]
+  }
+}

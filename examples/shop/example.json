@@ -1,0 +1,26 @@
+{
+  "title": "shop: checkout starts charging",
+  "language": "Python",
+  "root": ".",
+  "depth": 2,
+  "blurb": "A Python storefront adds payments. Checkout’s new import is allowed; analytics reaching into the web layer is drift.",
+  "notes": {
+    "shop.checkout -> shop.payments": "place_order charges the card before it writes the receipt",
+    "shop.analytics -> shop.payments": "the daily report counts successful charges",
+    "shop.analytics -> shop.web": "the report scrapes the last rendered cart page"
+  },
+  "expect": {
+    "nodes": {
+      "added": ["shop.analytics", "shop.payments"],
+      "removed": [],
+      "changed": ["shop.checkout", "shop.web"]
+    },
+    "drift": 1,
+    "edges_added": [
+      {"src": "shop.analytics", "dst": "shop.catalog", "verdict": "allowed"},
+      {"src": "shop.analytics", "dst": "shop.payments", "verdict": "allowed"},
+      {"src": "shop.analytics", "dst": "shop.web", "verdict": "drift"},
+      {"src": "shop.checkout", "dst": "shop.payments", "verdict": "allowed"}
+    ]
+  }
+}

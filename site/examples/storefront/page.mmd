@@ -1,0 +1,34 @@
+flowchart LR
+  n1["<b>Shop.Catalog</b>"]
+  n2["<b>Shop.Checkout</b><br/><span class='facts'>+5 −2</span><br/><span class='facts'>cx +0 · cov 100%</span>"]:::changed
+  n3["<b>Shop.Payments</b><br/><span class='facts'>cx +3 · cov 75%</span>"]:::added
+  n4["<b>Shop.Reports</b><br/><span class='facts'>cx +1 · cov 83%</span>"]:::added
+  n6["<b>Shop.Storefront</b><br/><span class='facts'>+2 −2</span><br/><span class='facts'>cx +0 · cov 100%</span>"]:::changed
+  usedby["<span class='facts'>used by, unchanged</span><br/><a href='#n-0'>Shop.Cart</a> <span class='facts'>×1</span><br/><a href='#n-5'>Shop.Stock</a> <span class='facts'>×1</span>"]:::context
+  uses["<span class='facts'>uses, unchanged</span><br/><a href='#n-0'>Shop.Cart</a> <span class='facts'>×1</span>"]:::context
+  n2 ==> n3
+  n4 ==> n1
+  n4 ==> n3
+  n4 ==> n6
+  n6 --> n1
+  n6 --> n2
+  usedby ~~~ n1
+  usedby ~~~ n2
+  usedby ~~~ n3
+  usedby ~~~ n4
+  usedby ~~~ n6
+  n1 ~~~ uses
+  n2 ~~~ uses
+  n3 ~~~ uses
+  n4 ~~~ uses
+  n6 ~~~ uses
+  click n1 href "#n-1" _self
+  click n2 href "#n-2" _self
+  click n3 href "#n-3" _self
+  click n4 href "#n-4" _self
+  click n6 href "#n-6" _self
+  classDef added stroke-width:2px
+  classDef removed stroke-width:2px,stroke-dasharray:5 3
+  classDef changed stroke-width:2px
+  linkStyle default interpolate step
+  linkStyle 3 stroke-width:3px

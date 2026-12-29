@@ -1,0 +1,25 @@
+flowchart LR
+  n0["<b>App</b><br/><span class='facts'>+5 −0</span><br/><span class='facts'>cx +1 · cov 100%</span>"]:::changed
+  n1["<b>Notes</b>"]
+  n2["<b>Search</b><br/><span class='facts'>+5 −0</span><br/><span class='facts'>cx +1 · cov 33%</span>"]:::changed
+  n3["<b>Share</b><br/><span class='facts'>cx +1 · cov 100%</span>"]:::added
+  uses["<span class='facts'>uses, unchanged</span><br/><a href='#n-4'>Storage</a> <span class='facts'>×2</span>"]:::context
+  n0 --> n1
+  n0 --> n2
+  n0 ==> n3
+  n2 --> n1
+  n2 ==> n3
+  n3 ==> n1
+  n0 ~~~ uses
+  n1 ~~~ uses
+  n2 ~~~ uses
+  n3 ~~~ uses
+  click n0 href "#n-0" _self
+  click n1 href "#n-1" _self
+  click n2 href "#n-2" _self
+  click n3 href "#n-3" _self
+  classDef added stroke-width:2px
+  classDef removed stroke-width:2px,stroke-dasharray:5 3
+  classDef changed stroke-width:2px
+  linkStyle default interpolate step
+  linkStyle 4 stroke-width:3px

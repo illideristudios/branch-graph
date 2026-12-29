@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from html import escape
 
 from .domain import BranchDiff, Edge, ModuleId, name
+from .highlight import highlight
 from .metrics import Report, Rollup, Row
 
 MERMAID_CDN = "https://cdn.jsdelivr.net/npm/mermaid@11.16.1/dist/mermaid.esm.min.mjs"
@@ -23,10 +24,12 @@ EDGE_BUDGET = 150
 PALETTE = {
     "light": {"bg": "#f5f6f8", "surface": "#ffffff", "ink": "#1b2230", "muted": "#5e6878", "rule": "#d9dde4", "edge": "#6b7483",
               "accent": "#2f5bd3", "accent-bg": "#e6ebf7", "add": "#1f8a4c", "add-bg": "#e3f4ea", "del": "#c23b3b", "del-bg": "#fbe8e8",
-              "drift": "#c2410c", "drift-bg": "#fdebdf", "hdr": "#6b56c4"},
+              "drift": "#c2410c", "drift-bg": "#fdebdf", "hdr": "#6b56c4",
+              "kw": "#6d28d9", "str": "#0f766e", "com": "#5e6878", "num": "#b45309", "fn": "#1d4ed8", "ty": "#0e7490", "var": "#9a3412"},
     "dark": {"bg": "#12151b", "surface": "#1a1f28", "ink": "#e4e8ef", "muted": "#98a2b3", "rule": "#2a313d", "edge": "#7d8799",
              "accent": "#7aa2ff", "accent-bg": "#1c2742", "add": "#4cc27e", "add-bg": "#173323", "del": "#f07070", "del-bg": "#3a1a1c",
-             "drift": "#fb923c", "drift-bg": "#3a2414", "hdr": "#b4a5f5"},
+             "drift": "#fb923c", "drift-bg": "#3a2414", "hdr": "#b4a5f5",
+             "kw": "#c4b5fd", "str": "#5eead4", "com": "#98a2b3", "num": "#fbbf24", "fn": "#93c5fd", "ty": "#67e8f9", "var": "#fdba74"},
 }
 # A value lands inside <style>: no `;`, `:`, braces, quotes or angle brackets, so it cannot end the rule or the element.
 COLOR_VALUE = re.compile(r"^[#\w(),.%/ -]+$")
@@ -282,10 +285,13 @@ class Anchors:
         self.lines: dict[tuple[str, str, int], str] = {}
         self.paths: dict[str, str] = {}
 
-    def diff_html(self, text: str, numstat: dict[str, tuple[int, int] | None]) -> str:
-        return "\n".join(self._file_html(path, lines, numstat.get(path)) for path, lines in _files(text))
+    def diff_html(self, text: str, numstat: dict[str, tuple[int, int] | None],
+                  sources: dict[str, str] | None = None, removed: set[str] | None = None) -> str:
+        sources, removed = sources or {}, removed or set()
+        return "\n".join(self._file_html(path, lines, numstat.get(path), sources.get(path), path in removed)
+                         for path, lines in _files(text))
 
-    def _file_html(self, path: str, lines: list[str], stat: tuple[int, int] | None) -> str:
+    def _file_html(self, path: str, lines: list[str], stat: tuple[int, int] | None, source: str | None, gone: bool) -> str:
         fid = f"f{self.files}"
         self.files += 1
         self.paths.setdefault(path, fid)
@@ -301,15 +307,53 @@ class Anchors:
                 kind = "add" if line.startswith("+") else "del" if line.startswith("-") else "ctx"
                 o, n = (old if kind != "add" else None), (new if kind != "del" else None)
                 lid = f"{fid}-{j}"
+                marks = ""
                 if o is not None:
                     self.lines.setdefault((path, "o", o), lid)
+                    marks += f' data-o="{o}"'
                     old += 1
                 if n is not None:
                     self.lines.setdefault((path, "n", n), lid)
+                    marks += f' data-n="{n}"'
                     new += 1
-                rows.append(f'<span class="l {kind}" id="{lid}"><i>{o or ""}</i><i>{n or ""}</i>{escape(line)}</span>')
+                body = highlight(path, line[1:]) if line else ""
+                rows.append(f'<span class="l {kind}" id="{lid}"{marks}><i>{o or ""}</i><i>{n or ""}</i>{escape(line[:1])}{body}</span>')
         counts = f' <span class="muted">+{stat[0]} −{stat[1]}</span>' if stat else ""
-        return f'<div class="file" id="{fid}"><div class="fname mono">{escape(path)}{counts}</div><pre class="diff">{"".join(rows)}</pre></div>'
+        # Binary files have no text worth expanding. A missing source keeps the plain header, which is what a
+        # caller that only has the hunks (tests, a page built without file reads) still renders.
+        if source is None or "\0" in source:
+            head = f'<div class="fname mono">{escape(path)}{counts}</div>'
+            full = ""
+        else:
+            head = (f'<button type="button" class="fname mono" aria-expanded="false">{escape(path)}{counts}'
+                    f'<span class="hint more">full file</span><span class="hint less">changes</span></button>')
+            full = self._full_html(fid, path, source, lines, gone)
+        return f'<div class="file" id="{fid}">{head}<pre class="diff hunks">{"".join(rows)}</pre>{full}</div>'
+
+    def _full_html(self, fid: str, path: str, source: str, lines: list[str], gone: bool) -> str:
+        """The whole file at the revision the diff left: head, or base when the file was removed.
+        Added head lines keep the diff's green; a removed file is red throughout. Line ids stay on the hunks,
+        so an edge link still lands on the change; the page moves that link onto this view when it is open."""
+        changed, new = set(), None
+        for line in lines:
+            if hunk := HUNK.match(line):
+                new = int(hunk.group(2))
+            elif new is None or line.startswith(("\\", "-")):
+                continue
+            elif line.startswith("+"):
+                changed.add(new)
+                new += 1
+            else:
+                new += 1
+        rows = []
+        for i, line in enumerate(source.splitlines(), 1):
+            kind = "del" if gone else "add" if i in changed else "ctx"
+            mark = "-" if gone else "+" if i in changed else " "
+            old, head = (i, "") if gone else ("", i)
+            side = f'data-o="{i}"' if gone else f'data-n="{i}"'
+            rows.append(f'<span class="l {kind}" id="{fid}-{"o" if gone else "n"}{i}" {side}>'
+                        f'<i>{old}</i><i>{head}</i>{mark}{highlight(path, line)}</span>')
+        return f'<pre class="diff full">{"".join(rows)}</pre>'
 
     def where(self, e: Edge, kind: str, panel: str | None) -> str | None:
         """The edge's own diff line, else its file's diff, else its source module's panel."""
@@ -399,13 +443,17 @@ def _metrics_panel(report: Report, paths: set[str], anchors: Anchors) -> str:
 
 def page(bd: BranchDiff, title: str, subtitle: str, diagrams: list[tuple[str, str, list[ModuleId]]], verdicts: dict[str, str],
          notes: dict[str, str], hunks: dict[ModuleId, str], shown: list[ModuleId], rest: int,
-         colors: dict[str, dict[str, str]] | None = None, excluded: int | None = None, metrics: Report | None = None) -> str:
+         colors: dict[str, dict[str, str]] | None = None, excluded: int | None = None, metrics: Report | None = None,
+         sources: dict[str, str] | None = None) -> str:
     """diagrams: (view title, Mermaid text, modules it draws); one untitled diagram when there are no views.
-    shown: every drawn module, one panel each."""
+    shown: every drawn module, one panel each.
+    sources: full text of each changed file, head revision, or base when the file was removed. Omitted, the page
+    shows the hunks only."""
     every_id = _ids(bd)
     ids = {m: f"n-{every_id[m]}" for m in shown}
     anchors = Anchors()
-    diffs = {m: anchors.diff_html(hunks.get(m, ""), bd.numstat) for m in shown}
+    gone = set(bd.base.files) - set(bd.head.files)
+    diffs = {m: anchors.diff_html(hunks.get(m, ""), bd.numstat, sources, gone) for m in shown}
     every = edges(bd)
     href = lambda e, kind: anchors.where(e, kind, ids.get(e.src))  # noqa: E731
 
@@ -478,10 +526,14 @@ def page(bd: BranchDiff, title: str, subtitle: str, diagrams: list[tuple[str, st
     )
 
 
-VIEW = """<div class="view">{heading}<div class="scroll"><div class="graph" id="{gid}" data-first="{first}"></div></div><p class="focus" hidden></p>
+VIEW = """<div class="view">{heading}<div class="scroll"><div class="graph" id="{gid}" data-first="{first}"><p class="muted drawing">Drawing the module graph…</p></div></div><p class="focus" hidden></p>
 <pre class="mmd" hidden>{mmd}</pre></div>"""
 
-TEMPLATE = """<meta charset="utf-8">
+TEMPLATE = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
@@ -492,7 +544,8 @@ TEMPLATE = """<meta charset="utf-8">
 }}
 @media (prefers-color-scheme: dark) {{ :root:not([data-theme="light"]) {{ color-scheme: dark; {dark} }} }}
 :root[data-theme="dark"] {{ color-scheme: dark; {dark} }}
-body {{ background: var(--bg); color: var(--ink); font: 15px/1.55 var(--sans); }}
+html {{ color-scheme: light dark; }}
+body {{ margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 var(--sans); }}
 main {{ max-width: 1100px; margin: 0 auto; padding: 28px 16px 64px; display: grid; gap: 28px; }}
 main > * {{ min-width: 0; }}  /* a grid item grows to its widest table otherwise, and the page scrolls sideways on a phone */
 h1 {{ font-size: 1.5rem; font-weight: 600; margin: 0; text-wrap: balance; }}
@@ -508,6 +561,8 @@ header {{ display: grid; gap: 10px; }}
 .pill.changed {{ color: var(--accent); border-color: var(--accent); }}
 .scroll {{ overflow-x: auto; background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; }}
 .graph {{ padding: 16px; min-height: 120px; }}
+.graph .drawing {{ margin: 0; }}
+.graph .mmd-fallback {{ margin: 8px 0 0; white-space: pre; overflow-x: auto; font: 12.5px/1.5 var(--mono); }}
 .graph svg {{ max-width: none; }}
 /* !important throughout: Mermaid scopes its own theme rules to the diagram's id, which outranks any class rule here. */
 .graph svg .flowchart-link {{ stroke: var(--edge) !important; stroke-opacity: .35; }}
@@ -542,17 +597,43 @@ summary:focus-visible {{ outline: 2px solid var(--accent); outline-offset: 2px; 
 a {{ color: var(--accent); text-underline-offset: 2px; }}
 .file {{ border-top: 1px solid var(--rule); }}
 .fname {{ padding: 8px 14px; background: var(--bg); position: sticky; left: 0; }}
+button.fname {{ display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; width: 100%; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }}
+button.fname .hint {{ color: var(--accent); font-size: 12px; }}
+button.fname:focus-visible {{ outline: 2px solid var(--accent); outline-offset: -2px; }}
+.file .hint.less, .file pre.full {{ display: none; }}
+.file.open .hint.more, .file.open pre.hunks {{ display: none; }}
+.file.open .hint.less {{ display: inline; }}
+.file.open pre.full {{ display: block; }}
 pre.diff {{ margin: 0; padding: 4px 0 10px; overflow-x: auto; font: 12.5px/1.5 var(--mono); }}
 pre.diff .l {{ display: block; min-width: max-content; padding-right: 14px; white-space: pre; }}
 pre.diff .l i {{ display: inline-block; width: 4.5ch; padding-right: 1ch; text-align: right; font-style: normal; color: var(--muted); user-select: none; }}
-pre.diff .add {{ color: var(--add); background: var(--add-bg); }}
-pre.diff .del {{ color: var(--del); background: var(--del-bg); }}
+pre.diff .add {{ background: var(--add-bg); }}
+pre.diff .del {{ background: var(--del-bg); }}
 pre.diff .hdr {{ color: var(--hdr); padding-left: 11ch; margin-top: 6px; }}
 pre.diff .meta {{ color: var(--muted); padding-left: 11ch; }}
+pre.diff .kw {{ color: var(--kw); }}
+pre.diff .str {{ color: var(--str); }}
+pre.diff .com {{ color: var(--com); font-style: italic; }}
+pre.diff .num {{ color: var(--num); }}
+pre.diff .fn {{ color: var(--fn); }}
+pre.diff .ty {{ color: var(--ty); }}
+pre.diff .var {{ color: var(--var); }}
 .flash {{ outline: 2px solid var(--accent); outline-offset: -2px; }}
 .view + .view {{ margin-top: 20px; }}
 .view h3 {{ font-size: .9rem; font-weight: 600; margin: 0 0 6px; }}
-.legend {{ font-size: .85rem; color: var(--muted); margin: 8px 0 0; }}
+.legend {{ margin: 10px 0 0; color: var(--muted); font-size: .8rem; }}
+.legend ul {{ display: flex; flex-wrap: wrap; gap: 6px 14px; list-style: none; margin: 0; padding: 0; }}
+.legend li {{ display: inline-flex; align-items: center; gap: 6px; }}
+.legend .box {{ width: 11px; height: 11px; border-radius: 2px; border: 1.5px solid var(--ink); background: var(--surface); }}
+.legend .box.added {{ border-color: var(--add); background: var(--add-bg); }}
+.legend .box.removed {{ border-color: var(--del); border-style: dashed; background: var(--del-bg); }}
+.legend .box.changed {{ border-color: var(--accent); background: var(--accent-bg); }}
+.legend .box.listed {{ border-color: var(--rule); border-style: dashed; background: none; }}
+.legend .line {{ width: 18px; border-top: 2px solid var(--edge); }}
+.legend .line.new {{ border-top-width: 3px; border-color: var(--add); }}
+.legend .line.drift {{ border-top-width: 3px; border-color: var(--drift); }}
+.legend .line.gone {{ border-top-style: dashed; border-color: var(--del); }}
+.legend p {{ margin: 6px 0 0; }}
 .outside {{ margin-top: 12px; }}
 .focus {{ margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; }}
 .focus[hidden] {{ display: none; }}
@@ -572,6 +653,12 @@ tr.cls td {{ background: var(--bg); }}
 .metrics ul {{ margin: 0; padding-left: 18px; display: grid; gap: 2px; }}
 code {{ font-family: var(--mono); font-size: .86em; }}
 </style>
+<noscript>
+<style>.graph, .legend {{ display: none; }} .mmd {{ display: block !important; white-space: pre; overflow: auto; padding: 16px; margin: 0; font: 12.5px/1.5 var(--mono); }}</style>
+<p class="muted">JavaScript is off, so the diagram source is shown.</p>
+</noscript>
+</head>
+<body>
 <main>
   <header>
     <h1>{title}</h1>
@@ -581,7 +668,18 @@ code {{ font-family: var(--mono); font-size: .86em; }}
   <section>
     <h2>Module graph</h2>
 {graphs}
-    <p class="legend">Green: new module. Red dashed: removed. Blue: changed, with lines +added −removed. Thick arrow: new import. Orange arrow: drift from the import rules. Dashed arrow: import removed. The dashed lists are untouched modules that import, or are imported by, a touched one (×N: how many); their imports are unchanged, so they are listed instead of drawn, and each module's panel still lists every edge. {rest} Click a module to highlight its imports; click an arrow to go to the line that created it.</p>
+    <div class="legend">
+      <ul>
+        <li><i class="box added" aria-hidden="true"></i>new</li>
+        <li><i class="box removed" aria-hidden="true"></i>removed</li>
+        <li><i class="box changed" aria-hidden="true"></i>changed <span class="mono">+N −M</span></li>
+        <li><i class="line new" aria-hidden="true"></i>new import</li>
+        <li><i class="line drift" aria-hidden="true"></i>drift</li>
+        <li><i class="line gone" aria-hidden="true"></i>import removed</li>
+        <li><i class="box listed" aria-hidden="true"></i>untouched neighbor ×N</li>
+      </ul>
+      <p>Dashed boxes list untouched neighbors. Click a module to highlight its imports; click an arrow for the line that created it. {rest}</p>
+    </div>
     {outside}
   </section>
   <section>
@@ -607,18 +705,39 @@ try {{
 }} catch (e) {{ window.mermaid = undefined; }}
 (function () {{
   var root = document.documentElement;
+  var asked = new URLSearchParams(location.search).get("theme");
+  if (asked === "dark" || asked === "light") root.dataset.theme = asked;
   var dark = root.dataset.theme === "dark" || (root.dataset.theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
   var data = JSON.parse(document.getElementById("bg-data").textContent);
 
+  function setOpen(file, open) {{
+    file.classList.toggle("open", open);
+    var head = file.querySelector("button.fname");
+    if (head) head.setAttribute("aria-expanded", open ? "true" : "false");
+  }}
   function go(id) {{
     var el = document.getElementById(id);
     if (!el) return;
+    var file = el.closest(".file");
+    // The hunk line is hidden while the full file is open. Land on the same head line there; a deleted line
+    // is not in that view, so close the expansion and show the hunk again.
+    if (file && file.classList.contains("open") && el.closest("pre.hunks")) {{
+      var line = el.getAttribute("data-n");
+      var dest = line && file.querySelector('pre.full .l[data-n="' + line + '"]');
+      if (dest) el = dest; else setOpen(file, false);
+    }}
     for (var d = el; d; d = d.parentElement) if (d.tagName === "DETAILS") d.open = true;
     el.scrollIntoView({{ block: el.tagName === "DETAILS" ? "start" : "center" }});
     el.classList.add("flash");
     setTimeout(function () {{ el.classList.remove("flash"); }}, 1600);
   }}
   document.addEventListener("click", function (ev) {{
+    var head = ev.target.closest("button.fname");
+    if (head) {{
+      var file = head.closest(".file");
+      setOpen(file, !file.classList.contains("open"));
+      return;
+    }}
     var a = ev.target.closest("a");
     var href = a && (a.getAttribute("href") || a.getAttribute("xlink:href"));
     if (!href || href.charAt(0) !== "#") return;
@@ -639,12 +758,13 @@ try {{
     var near = {{}}, out = 0, into = 0;
     near[nid] = true;
     svg.querySelectorAll("path.flowchart-link").forEach(function (p) {{
-      var m = /^L_(n\\d+)_(n\\d+)_\\d+$/.exec(p.id), on = !!m && (m[1] === nid || m[2] === nid);
+      // mermaid.render("g0", ...) prefixes every id, so L_n5_n7_0 arrives as g0-L_n5_n7_0.
+      var m = /(?:^|-)L_(n\\d+)_(n\\d+)_\\d+$/.exec(p.id), on = !!m && (m[1] === nid || m[2] === nid);
       p.classList.toggle("hl", on);
       if (on) {{ near[m[1]] = near[m[2]] = true; if (m[1] === nid) out++; else into++; }}
     }});
     svg.querySelectorAll(".node").forEach(function (n) {{
-      var m = /^flowchart-(n\\d+)-/.exec(n.id);
+      var m = /flowchart-(n\\d+)-/.exec(n.id);
       n.classList.toggle("hl", !!m && !!near[m[1]]);
     }});
     var summary = document.querySelector("#" + panel + " summary .mono");
@@ -679,16 +799,25 @@ try {{
     themeVariables: {{ darkMode: dark, background: v("surface"), primaryColor: v("surface"), primaryBorderColor: v("rule"),
                        primaryTextColor: v("ink"), lineColor: v("edge"), fontFamily: v("mono"), fontSize: "13px" }} }});
   // Mermaid sizes each box from its text, so it measures after the web font has loaded, not the fallback.
+  function fail(graph, text, why) {{
+    graph.innerHTML = "";
+    var p = document.createElement("p"); p.className = "muted"; p.textContent = why;
+    var pre = document.createElement("pre"); pre.className = "mmd-fallback"; pre.textContent = text;
+    graph.append(p, pre);
+  }}
   (document.fonts ? document.fonts.ready : Promise.resolve()).then(function () {{ graphs.forEach(function (graph, k) {{
-    if (!window.mermaid) {{ graph.textContent = "Mermaid did not load; the diagram source is in the page."; return; }}
+    var text = graph.closest(".view").querySelector(".mmd").textContent;
+    if (!window.mermaid) {{ fail(graph, text, "Mermaid did not load; the diagram source is below."); return; }}
     graph.addEventListener("click", function (ev) {{
       var hit = ev.target.closest(".hit");
       if (hit) go(data.links[+hit.dataset.link].href);
       else if (!ev.target.closest("a")) focus(graph, null);
     }});
-    var text = graph.closest(".view").querySelector(".mmd").textContent;
-    mermaid.render("g" + k, text).then(function (r) {{ graph.innerHTML = r.svg; arm(graph.querySelector("svg"), +graph.dataset.first); }});
+    mermaid.render("g" + k, text).then(function (r) {{ graph.innerHTML = r.svg; arm(graph.querySelector("svg"), +graph.dataset.first); }})
+      .catch(function () {{ fail(graph, text, "The diagram did not draw; the source is below."); }});
   }}); }});
 }})();
 </script>
+</body>
+</html>
 """

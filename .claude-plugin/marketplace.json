@@ -1,6 +1,6 @@
 {
   "name": "branch-graph",
-  "description": "Standalone home of the branch-graph Claude Code plugin, extracted from locriani/ai-additions.",
+  "description": "Draws a branch's diff as a before/after module import diagram, each module linked to its hunks, new imports checked against an import-rules block.",
   "owner": {
     "name": "Zach Gardner",
     "email": "locriani@gmail.com"

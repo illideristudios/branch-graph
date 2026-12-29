@@ -1,0 +1,23 @@
+flowchart LR
+  n0["<b>ferry</b><br/><span class='facts'>+3 −0</span><br/><span class='facts'>cov 100%</span>"]:::changed
+  n1["<b>ferry.graph</b>"]
+  n2["<b>ferry.layout</b><br/><span class='facts'>cx +1 · cov 100%</span>"]:::added
+  n3["<b>ferry.parse</b><br/><span class='facts'>+3 −1</span><br/><span class='facts'>cx +1 · cov 100%</span>"]:::changed
+  n4["<b>ferry.render</b><br/><span class='facts'>+4 −3</span><br/><span class='facts'>cx +0 · cov 100%</span>"]:::changed
+  n0 ==> n4
+  n2 ==> n1
+  n3 --> n1
+  n3 ==> n2
+  n4 --> n1
+  n4 ==> n2
+  n4 --> n3
+  click n0 href "#n-0" _self
+  click n1 href "#n-1" _self
+  click n2 href "#n-2" _self
+  click n3 href "#n-3" _self
+  click n4 href "#n-4" _self
+  classDef added stroke-width:2px
+  classDef removed stroke-width:2px,stroke-dasharray:5 3
+  classDef changed stroke-width:2px
+  linkStyle default interpolate step
+  linkStyle 3 stroke-width:3px
