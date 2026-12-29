@@ -1,9 +1,9 @@
 {
-  "title": "shop: checkout starts charging",
+  "title": "shop: checkout imports payments",
   "language": "Python",
   "root": ".",
   "depth": 2,
-  "blurb": "A Python storefront adds payments. Checkout’s new import is allowed; analytics reaching into the web layer is drift.",
+  "blurb": "Checkout now imports payments. Analytics imports web, which the rules do not allow.",
   "notes": {
     "shop.checkout -> shop.payments": "place_order charges the card before it writes the receipt",
     "shop.analytics -> shop.payments": "the daily report counts successful charges",

@@ -165,6 +165,28 @@ class FullFileRenderTest(unittest.TestCase):
         self.assertIn('<span class="str">&#x27;&lt;x&gt;&#x27;</span>', full)
         self.assertNotIn("<x>", full)
 
+    def test_an_unchanged_module_expands_to_its_code(self):
+        files = {"a.py": ("a",), "b.py": ("b",)}
+        base = d.Graph(files=dict(files))
+        base.add(d.Edge(("b",), ("a",), "b.py", 1))
+        head = d.Graph(files=dict(files))
+        head.add(d.Edge(("b",), ("a",), "b.py", 1))
+        bd = d.diff(base, head, {"b.py": (1, 0)})
+        shown, rest = render.drawn(bd)
+        html = render.page(
+            bd, "t", "s", [("", render.mermaid(bd, {}, shown, rest), shown)], {}, {},
+            {("b",): DIFF.replace("a.py", "b.py")}, shown, rest,
+            sources={"a.py": "VALUE = 'keep-me'\n", "b.py": SOURCE},
+        )
+        panel = re.search(r'<details id="n-\d+"><summary><span class="mono">a</span>.*?</details>', html, re.S).group(0)
+        self.assertNotIn("No changes in this module", panel)
+        self.assertIn(">show<", panel)
+        self.assertIn(">hide<", panel)
+        self.assertIn("keep-me", panel)
+        self.assertIn('id="f', panel)
+        self.assertIn("pre.full", html)
+        self.assertIn('el.closest("pre.full")', html)
+
     def test_the_page_script_toggles_the_header_both_ways(self):
         files = {"a.py": ("a",)}
         base, head = d.Graph(files=dict(files)), d.Graph(files=dict(files))

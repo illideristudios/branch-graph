@@ -10,7 +10,12 @@ from __future__ import annotations
 from html import escape
 from pathlib import PurePosixPath
 
-LANG = {".py": "python", ".php": "php", ".swift": "swift", ".rs": "rust"}
+LANG = {
+    ".py": "python", ".php": "php", ".swift": "swift", ".rs": "rust",
+    ".js": "javascript", ".jsx": "javascript", ".mjs": "javascript", ".cjs": "javascript",
+    ".ts": "typescript", ".tsx": "typescript", ".mts": "typescript", ".cts": "typescript",
+}
+JS = {"javascript", "typescript"}
 
 KEYWORDS = {
     "python": {
@@ -44,6 +49,18 @@ KEYWORDS = {
         "unsafe", "use", "where", "while", "abstract", "become", "box", "do", "final", "macro",
         "override", "priv", "typeof", "unsized", "virtual", "yield", "try",
     },
+    "javascript": {
+        "as", "async", "await", "break", "case", "catch", "class", "const", "continue", "debugger",
+        "default", "delete", "do", "else", "export", "extends", "false", "finally", "for", "from",
+        "function", "if", "import", "in", "instanceof", "let", "new", "null", "of", "return", "static",
+        "super", "switch", "this", "throw", "true", "try", "typeof", "undefined", "var", "void",
+        "while", "with", "yield",
+    },
+}
+KEYWORDS["typescript"] = KEYWORDS["javascript"] | {
+    "abstract", "any", "boolean", "declare", "enum", "implements", "infer", "interface", "is", "keyof",
+    "namespace", "never", "number", "override", "private", "protected", "public", "readonly",
+    "satisfies", "string", "type", "unknown",
 }
 
 PY_PREFIX = {"r", "f", "b", "u", "rf", "fr", "br", "rb"}
@@ -106,13 +123,15 @@ def _scan(code: str, lang: str) -> str:
             out.append(_span("num", code[i:j]))
             i = j
             continue
-        if ch.isalpha() or ch == "_":
+        if ch.isalpha() or ch == "_" or (lang in JS and ch == "$"):
             j = i + 1
-            while j < n and (code[j].isalnum() or code[j] == "_"):
+            while j < n and (code[j].isalnum() or code[j] == "_" or (lang in JS and code[j] == "$")):
                 j += 1
             word = code[i:j]
             key = word.lower() if lang == "php" else word
-            if key in KEYWORDS[lang] or (lang == "php" and word.lower() in KEYWORDS[lang]):
+            # `promise.catch(` is a property, not a keyword; `...await x` still is one.
+            member = lang in JS and code[:i].endswith(".") and not code[:i].endswith("...")
+            if key in KEYWORDS[lang] and not member or (lang == "php" and word.lower() in KEYWORDS[lang]):
                 out.append(_span("kw", word))
             elif j < n and code[j] == "(":
                 out.append(_span("fn", word))
@@ -169,7 +188,7 @@ def _string_at(code: str, i: int, lang: str) -> tuple[int, str] | None:
                     return k + 1, code[i:k + 1]
                 k += 1
             return n, code[i:]
-    if code[i] in "\"'":
+    if code[i] in "\"'" or (lang in JS and code[i] == "`"):
         quote = code[i]
         if lang == "rust" and quote == "'":
             return _rust_char_or_life(code, i)
@@ -185,6 +204,9 @@ def _string_at(code: str, i: int, lang: str) -> tuple[int, str] | None:
             if code[k] == quote:
                 return k + 1, code[i:k + 1]
             k += 1
+        # Only a template spans lines in JavaScript; a lone quote is an apostrophe in JSX text.
+        if lang in JS and quote != "`":
+            return None
         return n, code[i:]
     return None
 

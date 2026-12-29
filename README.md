@@ -5,8 +5,8 @@ linked to the hunks that changed it, every new import edge linked to the
 `file:line` that created it — and checks new imports against an
 `import-rules` block, flagging drift. Each file header expands to the full
 file and collapses again on a second click. Languages plug in as modules under
-`lib/branch_graph/languages/`; Python, PHP, Swift, Rust, JavaScript and TypeScript ship. `--json` writes a
-machine-readable summary and `--fail-on-drift` exits 1 on a drift verdict.
+`lib/branch_graph/languages/`; Python, PHP, Swift, Rust, JavaScript and
+TypeScript ship. `--json` writes a machine-readable summary and `--fail-on-drift` exits 1 on a drift verdict.
 Optional `lizard`/`radon` add complexity, duplication and coverage metrics as
 branch deltas.
 
@@ -35,9 +35,12 @@ Languages:
 
 - Python: `ast` imports, relative ones resolved.
 - PHP: `namespace` plus filename, edges from `use` statements.
-- Swift: one module per target under `Sources/` or `Tests/`.
+- Swift: one module per target under `Sources/` or `Tests/`. Several packages in one repo are named `package.target`.
 - Rust: crate name from `Cargo.toml`, `use` trees with `crate::` / `super::` /
   `self::` resolved.
+- JavaScript and TypeScript: a file is its path under `--root`, and `index` is
+  its directory. `import`, `export … from`, `require()` and `import()` are read.
+  `tsconfig` `paths` such as `@/x` and workspace package names are not.
 
 ## Examples
 

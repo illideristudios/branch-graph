@@ -1,0 +1,34 @@
+flowchart LR
+  n0["<b>api</b>"]
+  n2["<b>app</b><br/><span class='facts'>+2 −0</span><br/><span class='facts'>cx +0 · cov 100%</span>"]:::changed
+  n4["<b>format</b><br/><span class='facts'>+4 −1</span><br/><span class='facts'>cx +2 · cov 100%</span>"]:::changed
+  n5["<b>store</b><br/><span class='facts'>+16 −12</span><br/><span class='facts'>cx +1 · cov 100%</span>"]:::changed
+  n6["<b>sync</b><br/><span class='facts'>cx +1 · cov 60%</span>"]:::added
+  usedby["<span class='facts'>used by, unchanged</span><br/><a href='#n-3'>board</a> <span class='facts'>×2</span>"]:::context
+  uses["<span class='facts'>uses, unchanged</span><br/><a href='#n-1'>api.client</a> <span class='facts'>×1</span><br/><a href='#n-3'>board</a> <span class='facts'>×1</span>"]:::context
+  n2 --> n5
+  n2 ==> n6
+  n4 ==> n5
+  n5 --> n0
+  n6 ==> n0
+  n6 ==> n5
+  usedby ~~~ n0
+  usedby ~~~ n2
+  usedby ~~~ n4
+  usedby ~~~ n5
+  usedby ~~~ n6
+  n0 ~~~ uses
+  n2 ~~~ uses
+  n4 ~~~ uses
+  n5 ~~~ uses
+  n6 ~~~ uses
+  click n0 href "#n-0" _self
+  click n2 href "#n-2" _self
+  click n4 href "#n-4" _self
+  click n5 href "#n-5" _self
+  click n6 href "#n-6" _self
+  classDef added stroke-width:2px
+  classDef removed stroke-width:2px,stroke-dasharray:5 3
+  classDef changed stroke-width:2px
+  linkStyle default interpolate step
+  linkStyle 2 stroke-width:3px

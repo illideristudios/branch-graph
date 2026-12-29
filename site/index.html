@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>branch-graph — see what a branch changed, at module level</title>
+<title>branch-graph</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
@@ -69,7 +69,7 @@ h1 {
   line-height: 1.08;
   letter-spacing: -.03em;
   margin: 0 0 16px;
-  max-width: 16ch;
+  max-width: 16em;
 }
 .lede { font-size: 1.15rem; max-width: 42rem; color: var(--muted); margin: 0 0 22px; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; }
@@ -162,124 +162,139 @@ footer { padding: 40px 0 56px; color: var(--muted); font-size: .95rem; }
   <div class="wrap">
     <header class="hero">
       <p class="kicker">branch-graph</p>
-      <h1>A branch, drawn as the modules it touched.</h1>
-      <p class="lede">branch-graph reads two git revisions and draws a before/after import diagram. Each module opens onto its hunks. Each new import points at the <code>file:line</code> that created it. An <code>import-rules</code> block flags drift.</p>
+      <h1>Import graph of a git branch</h1>
+      <p class="lede">branch-graph compares two git revisions and draws which modules import which. Open a module to see its diff. A new import links to the file and line that added it. If you pass an <code>import-rules</code> file, a new import with no matching rule is marked drift.</p>
       <div class="actions">
-        <a class="btn primary" href="#examples">See the examples</a>
-        <a class="btn" href="examples/shop/page.html">Open the Python page</a>
+        <a class="btn primary" href="#examples">Examples</a>
+        <a class="btn" href="examples/shop/page.html">Open the Python example</a>
       </div>
-      <iframe class="live hero-shot" src="examples/shop/page.html" title="shop: checkout starts charging"></iframe>
+      <iframe class="live hero-shot" src="examples/shop/page.html" title="shop: checkout imports payments"></iframe>
       <noscript><img class="hero-shot" src="img/shop.png" alt="Python shop example module graph"></noscript>
     </header>
 
     <section id="features">
-      <h2>What a review sees</h2>
-      <p class="section-lede">The page is the review artifact: the graph, the new edges, and the diffs, all linked.</p>
+      <h2>What the page shows</h2>
+      <p class="section-lede">The page has the module graph, the import edges that were added or removed, and the diffs. A module, an edge, or a table row links to the line that changed.</p>
       <div class="grid">
         <article class="card">
           <span class="pill add">modules</span>
-          <h3>Added, removed, changed</h3>
-          <p>Green boxes are new modules. Blue boxes are changed, with <code>+N −M</code> lines. Unchanged neighbours sit in dashed lists, with a count of how many touched modules they meet.</p>
+          <h3>Added, removed, and changed modules</h3>
+          <p>A green box is a new module. A red dashed box is a removed module. A blue box is a changed module, with the lines added and removed. An unchanged module that imports a changed module, or is imported by one, is listed in a dashed box with a count.</p>
         </article>
         <article class="card">
           <span class="pill add">edges</span>
-          <h3>New imports, sourced</h3>
-          <p>A thick arrow is a new import. Click it to land on the line that wrote it. The table keeps the verdict and a why note beside that line.</p>
+          <h3>New and removed imports</h3>
+          <p>A thick arrow is a new import. A dashed arrow is a removed import. Click an arrow to open the line that added or removed it. The table lists those edges, the rule verdict when rules were given, and an optional note.</p>
         </article>
         <article class="card">
           <span class="pill drift">drift</span>
-          <h3>Rules, not hunches</h3>
-          <p>An <code>import-rules</code> fence lists allowed <code>A -&gt; B</code> pairs. A new edge with no matching rule is drift, drawn in orange. The finding is the edge; the reviewer decides whether the rule or the code is wrong.</p>
+          <h3>Import rules</h3>
+          <p>An <code>import-rules</code> block lists allowed pairs such as <code>A -&gt; B</code>. A new import that matches no rule is drift and is drawn in orange. The page reports the edge. Whether the rule or the code is wrong is for the reviewer to decide.</p>
         </article>
         <article class="card">
           <span class="pill lang">metrics</span>
-          <h3>Complexity as a delta</h3>
-          <p>Optional lizard and radon score only the functions the branch touched. Coverage comes from a report you pass in. The tool never runs tests.</p>
+          <h3>Complexity, duplication, and coverage</h3>
+          <p>If lizard or radon is installed, the page scores functions whose lines the branch changed, and shows the change from the base revision. Coverage comes from a report passed with <code>--coverage</code>. branch-graph does not run tests.</p>
         </article>
       </div>
     </section>
 
     <section id="languages">
-      <h2>Four languages, one picture</h2>
-      <p class="section-lede">A language is a file under <code>lib/branch_graph/languages/</code>. Python, PHP, Swift and Rust ship.</p>
+      <h2>Languages</h2>
+      <p class="section-lede">Each language is a file in <code>lib/branch_graph/languages/</code>. Python, PHP, Swift, Rust, JavaScript, and TypeScript are included. Another language is another file in that directory.</p>
       <div class="langs">
         <span class="pill lang">Python · ast imports</span>
         <span class="pill lang">PHP · namespace + use</span>
         <span class="pill lang">Swift · one module per target</span>
         <span class="pill lang">Rust · crate + use trees</span>
+        <span class="pill lang">JavaScript, TypeScript · path + import</span>
       </div>
       <div class="grid">
         <article class="card">
           <h3>Python</h3>
-          <p>Relative imports resolve. A package <code>__init__.py</code> is the package module. Depth 2 turns <code>shop/checkout.py</code> into <code>shop.checkout</code>.</p>
+          <p>Imports are read with <code>ast</code>. Relative imports are resolved. A package <code>__init__.py</code> is the package module. With <code>--depth 2</code>, <code>shop/checkout.py</code> is the module <code>shop.checkout</code>.</p>
         </article>
         <article class="card">
           <h3>PHP</h3>
-          <p>A file is its namespace plus filename. Edges are <code>use</code> statements matched to those names, so <code>Shop\Checkout</code> lands on <code>Shop.Checkout</code>.</p>
+          <p>A file's module is its namespace plus the file name. A file with no namespace is named by its path. Edges come from <code>use</code> statements, so <code>Shop\Checkout</code> is the module <code>Shop.Checkout</code>.</p>
         </article>
         <article class="card">
           <h3>Swift</h3>
-          <p>A file belongs to its target under <code>Sources/</code> or <code>Tests/</code>. <code>import Share</code> is an edge to that target. <code>Package.swift</code> sits outside the graph.</p>
+          <p>A file belongs to the target directory under <code>Sources/</code> or <code>Tests/</code>. <code>import Share</code> is an edge to that target. <code>Package.swift</code> is not a module. A repo with several packages names each module by package and target.</p>
         </article>
         <article class="card">
           <h3>Rust</h3>
-          <p>The crate name comes from <code>Cargo.toml</code>. <code>lib.rs</code> is the crate, <code>mod.rs</code> is its directory, and <code>use</code> trees resolve <code>crate::</code>, <code>super::</code> and <code>self::</code>.</p>
+          <p>The crate name comes from <code>Cargo.toml</code>. <code>lib.rs</code> is the crate, and <code>mod.rs</code> is its directory. <code>use</code> paths resolve <code>crate::</code>, <code>super::</code>, and <code>self::</code>.</p>
+        </article>
+        <article class="card">
+          <h3>JavaScript and TypeScript</h3>
+          <p>A file's module is its path without the suffix, so <code>store.js</code> and <code>store.ts</code> are the same module. <code>index</code> is its directory. Edges come from <code>import</code>, <code>export … from</code>, and <code>require()</code>. <code>tsconfig</code> path aliases are not read.</p>
         </article>
       </div>
     </section>
 
     <section id="examples">
-      <h2>Rendered examples</h2>
-      <p class="section-lede">Each example is a tiny repo with a base commit and a head commit. The live page is the real branch-graph output: click a module, follow an arrow, read the hunk.</p>
+      <h2>Examples</h2>
+      <p class="section-lede">Each example is a small repository with a base commit and a head commit. The pages below are branch-graph output. Click a module to open its diff, or click an arrow to open the line.</p>
       <div class="tabs" role="tablist" aria-label="Example language">
         <button type="button" role="tab" aria-selected="true" data-example="shop">Python</button>
         <button type="button" role="tab" aria-selected="false" data-example="ferry">Rust</button>
         <button type="button" role="tab" aria-selected="false" data-example="storefront">PHP</button>
         <button type="button" role="tab" aria-selected="false" data-example="notebook">Swift</button>
+        <button type="button" role="tab" aria-selected="false" data-example="planner">TypeScript + JavaScript</button>
       </div>
       <div class="gallery">
         <article class="example" data-example="shop">
           <header>
             <h3>shop · Python</h3>
-            <p>Checkout starts charging. Analytics reaching into the web layer is drift.</p>
-            <a href="examples/shop/page.html">Open live page</a>
+            <p>Checkout now imports payments. Analytics imports web, which the rules do not allow.</p>
+            <a href="examples/shop/page.html">Open this page</a>
           </header>
-          <iframe class="live" src="examples/shop/page.html" title="shop: checkout starts charging"></iframe>
+          <iframe class="live" src="examples/shop/page.html" title="shop: checkout imports payments"></iframe>
           <noscript><img class="shot" src="img/shop.png" alt="Shop example module graph"></noscript>
         </article>
         <article class="example" data-example="ferry" hidden>
           <header>
             <h3>ferry · Rust</h3>
-            <p>A layout module lands in the crate. Parse reaching into layout is drift.</p>
-            <a href="examples/ferry/page.html">Open live page</a>
+            <p>The crate adds a layout module. The renderer imports layout, which the rules allow. parse imports layout, which the rules do not allow.</p>
+            <a href="examples/ferry/page.html">Open this page</a>
           </header>
-          <iframe class="live" src="examples/ferry/page.html" title="ferry: layout lands in the crate"></iframe>
+          <iframe class="live" src="examples/ferry/page.html" title="ferry: crate adds a layout module"></iframe>
           <noscript><img class="shot" src="img/ferry.png" alt="Ferry Rust example module graph"></noscript>
         </article>
         <article class="example" data-example="storefront" hidden>
           <header>
             <h3>storefront · PHP</h3>
-            <p>Checkout starts using Payments. Reports reading Storefront is drift.</p>
-            <a href="examples/storefront/page.html">Open live page</a>
+            <p>Checkout now uses Payments. Reports uses Storefront, which the rules do not allow.</p>
+            <a href="examples/storefront/page.html">Open this page</a>
           </header>
-          <iframe class="live" src="examples/storefront/page.html" title="storefront: checkout starts using Payments"></iframe>
+          <iframe class="live" src="examples/storefront/page.html" title="storefront: checkout uses Payments"></iframe>
           <noscript><img class="shot" src="img/storefront.png" alt="Storefront PHP example module graph"></noscript>
         </article>
         <article class="example" data-example="notebook" hidden>
           <header>
             <h3>notebook · Swift</h3>
-            <p>A Share target is added. Search importing Share is drift.</p>
-            <a href="examples/notebook/page.html">Open live page</a>
+            <p>The package adds a Share target. App imports Share, which the rules allow. Search imports Share, which the rules do not allow.</p>
+            <a href="examples/notebook/page.html">Open this page</a>
           </header>
-          <iframe class="live" src="examples/notebook/page.html" title="notebook: Share lands as a target"></iframe>
+          <iframe class="live" src="examples/notebook/page.html" title="notebook: package adds a Share target"></iframe>
           <noscript><img class="shot" src="img/notebook.png" alt="Notebook Swift example module graph"></noscript>
+        </article>
+        <article class="example" data-example="planner" hidden>
+          <header>
+            <h3>planner · TypeScript and JavaScript</h3>
+            <p>The app adds a sync module. store.js becomes store.ts and stays the same module. format imports store, which the rules do not allow.</p>
+            <a href="examples/planner/page.html">Open this page</a>
+          </header>
+          <iframe class="live" src="examples/planner/page.html" title="planner: app syncs in the background"></iframe>
+          <noscript><img class="shot" src="img/planner.png" alt="Planner TypeScript and JavaScript example module graph"></noscript>
         </article>
       </div>
     </section>
 
     <section id="run">
-      <h2>Run it on a branch</h2>
-      <p class="section-lede">The tool reads both revisions with git. Nothing is checked out.</p>
+      <h2>Run</h2>
+      <p class="section-lede">This command reads both revisions from git and writes <code>page.html</code>. It does not check the files out.</p>
       <pre>python3 bin/branch-graph --repo . --root . --depth 2 \
   --rules ARCHITECTURE.md --title "branch review" --out /tmp/page.html</pre>
     </section>
@@ -302,7 +317,7 @@ footer { padding: 40px 0 56px; color: var(--muted); font-size: .95rem; }
       });
     });
     var start = location.hash.slice(1);
-    if (start === "ferry" || start === "storefront" || start === "notebook" || start === "shop") {
+    if (Array.from(tabs).some(function (t) { return t.dataset.example === start; })) {
       show(start);
       document.getElementById("examples").scrollIntoView();
     }

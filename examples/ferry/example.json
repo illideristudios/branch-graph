@@ -1,9 +1,9 @@
 {
-  "title": "ferry: layout lands in the crate",
+  "title": "ferry: crate adds a layout module",
   "language": "Rust",
   "root": ".",
   "depth": 2,
-  "blurb": "A Rust crate named ferry adds a layout module. The renderer’s new use is allowed; parse reaching into layout is drift.",
+  "blurb": "The crate adds a layout module. The renderer imports layout, which the rules allow. parse imports layout, which the rules do not allow.",
   "notes": {
     "ferry -> ferry.render": "the crate re-exports draw as its public entry",
     "ferry.render -> ferry.layout": "draw() places nodes before it writes the SVG",

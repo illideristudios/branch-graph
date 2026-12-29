@@ -1,4 +1,4 @@
-"""Diff lines are escaped, and Python, PHP, Swift and Rust get token spans."""
+"""Diff lines are escaped, and every shipped language gets token spans."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "lib"))
 
-from branch_graph.highlight import highlight  # noqa: E402
+from branch_graph.highlight import LANG, highlight  # noqa: E402
 
 
 class HighlightTest(unittest.TestCase):
@@ -45,6 +45,31 @@ class HighlightTest(unittest.TestCase):
         self.assertIn("&#x27;a", html)
         self.assertIn('<span class="str">&#x27;x&#x27;</span>', html)
         self.assertIn('<span class="kw">let</span>', html)
+
+    def test_javascript_and_typescript_mark_keywords_strings_and_templates(self):
+        for suffix in ("js", "jsx", "mjs", "cjs", "ts", "tsx", "mts", "cts"):
+            html = highlight(f"src/a.{suffix}", "import { n } from './cart.js' // n")
+            self.assertIn('<span class="kw">import</span>', html, suffix)
+            self.assertIn('<span class="str">&#x27;./cart.js&#x27;</span>', html, suffix)
+            self.assertIn('<span class="com">// n</span>', html, suffix)
+        self.assertIn('<span class="str">`${a}/b`</span>', highlight("a.js", "const u = `${a}/b`"))
+        self.assertIn('<span class="kw">interface</span>', highlight("a.ts", "interface Card {"))
+        self.assertNotIn('class="kw"', highlight("a.js", "interface"))
+
+    def test_a_javascript_property_named_like_a_keyword_is_not_one(self):
+        self.assertIn('<span class="fn">catch</span>', highlight("a.js", "load().catch(report)"))
+        self.assertIn('<span class="fn">$get</span>', highlight("a.js", "$get(url)"))
+
+    def test_an_apostrophe_in_jsx_text_does_not_swallow_the_line(self):
+        html = highlight("a.tsx", "<p>Don't {await save()}</p>")
+        self.assertNotIn('class="str"', html)
+        self.assertIn('<span class="kw">await</span>', html)
+
+    def test_every_shipped_language_is_highlighted(self):
+        from branch_graph import languages
+        claim = languages.selector(languages.load())
+        named = {claim(f"src/a{suffix}").name for suffix in LANG}
+        self.assertEqual(named, {language.name for language in languages.load()})
 
 
 if __name__ == "__main__":

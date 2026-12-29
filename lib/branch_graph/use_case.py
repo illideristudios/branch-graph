@@ -26,7 +26,7 @@ def build_graph(source: RevisionSource, select: Selector, rev: str, root: str) -
 
 
 def _configured(source: RevisionSource, rev: str, owners: dict[str, LanguageModule]) -> dict[str, LanguageModule]:
-    """Each language that names modules from a manifest (Rust's Cargo.toml) swapped for a copy that has read them all."""
+    """Each language that names modules from a manifest swapped for a copy that has read them all."""
     langs = {lang for lang in owners.values() if hasattr(lang, "manifest")}
     if not langs:
         return owners

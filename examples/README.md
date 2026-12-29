@@ -9,10 +9,11 @@ coverage.
 
 | Example | Language | What the branch does |
 | --- | --- | --- |
-| `shop/` | Python | Checkout starts charging through a new payments module. Analytics reaches into the web layer, which the rules forbid. |
-| `ferry/` | Rust | A layout module lands in the crate. The renderer starts using it; parse reaching into layout is drift. |
-| `storefront/` | PHP | Checkout starts using Payments. A reports class reads Storefront, which the rules forbid. |
-| `notebook/` | Swift | A Share target is added. Search importing Share is drift. |
+| `shop/` | Python | Checkout now imports payments. Analytics imports web, which the rules do not allow. |
+| `ferry/` | Rust | The crate adds a layout module. The renderer imports layout, which the rules allow. parse imports layout, which the rules do not allow. |
+| `storefront/` | PHP | Checkout now uses Payments. Reports uses Storefront, which the rules do not allow. |
+| `notebook/` | Swift | The package adds a Share target. App imports Share, which the rules allow. Search imports Share, which the rules do not allow. |
+| `planner/` | TypeScript and JavaScript | The app adds a sync module. store.js becomes store.ts and stays the same module. format imports store, which the rules do not allow. |
 
 Rebuild:
 

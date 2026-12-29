@@ -1,9 +1,9 @@
 {
-  "title": "storefront: checkout starts using Payments",
+  "title": "storefront: checkout uses Payments",
   "language": "PHP",
   "root": ".",
   "depth": 2,
-  "blurb": "A namespaced PHP shop adds Payments. Checkout’s new use is allowed; Reports reading Storefront is drift.",
+  "blurb": "Checkout now uses Payments. Reports uses Storefront, which the rules do not allow.",
   "notes": {
     "Shop.Checkout -> Shop.Payments": "placeOrder charges the card",
     "Shop.Reports -> Shop.Payments": "the daily report totals captured charges",

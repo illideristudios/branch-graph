@@ -141,7 +141,8 @@ class CliTest(unittest.TestCase):
         metrics = re.search(r'<section id="metrics">.*?</section>', page, re.S).group(0)
         self.assertRegex(metrics, r'>b</a>.*?50%')
         self.assertRegex(metrics, r'>c</a>.*?100%')
-        self.assertIn("lcov.info", metrics)
+        self.assertNotIn("lcov.info", metrics)
+        self.assertNotIn("lizard:", metrics)
 
     def test_a_bad_coverage_report_is_a_usage_error(self):
         bad = Path(self.tmp.name, "cov.txt")
@@ -221,6 +222,7 @@ class CliTest(unittest.TestCase):
         ])
         page = self.out.read_text()
         self.assertIn("4 changed files outside the graph", page)
+        self.assertNotIn("not under the import root", page)
         self.assertIn('<span class="mono">notes.md</span> <span class="mono muted">+2 −0</span>', page)
         self.assertIn('<span class="mono">logo.png</span> <span class="mono muted">binary</span>', page)
 
@@ -446,6 +448,67 @@ class FullFileCliTest(unittest.TestCase):
             self.assertNotIn("<gone>", gone)
             self.assertIn('<span class="l del"', re.search(r'<pre class="diff full">(.*?)</pre>', gone, re.S).group(1))
             self.assertIn("setOpen(file, !file.classList.contains(\"open\"))", page)
+
+    def test_an_unchanged_module_expands_to_its_code(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp, "repo")
+            repo.mkdir()
+            git(repo, "init", "-q", "-b", "main")
+            commit(repo, {"keep.py": "marker = 'still-here'\n", "edit.py": "import keep\n"}, "base")
+            git(repo, "tag", "base")
+            commit(repo, {"edit.py": "import keep\nVALUE = 1\n"}, "head")
+            out = Path(tmp, "page.html")
+            subprocess.run([sys.executable, str(BIN), "--repo", str(repo), "--base", "base", "--root", ".", "--out", str(out)],
+                           check=True, capture_output=True, text=True)
+            page = out.read_text()
+            panel = re.search(r'<details id="n-\d+"><summary><span class="mono">keep</span>.*?</details>', page, re.S).group(0)
+            self.assertNotIn("No changes in this module", panel)
+            block = re.search(r'<div class="file" id="f\d+"><button[^>]*>keep\.py.*?</div>', panel, re.S).group(0)
+            self.assertIn(">show<", block)
+            self.assertIn(">hide<", block)
+            self.assertIn("still-here", block)
+            self.assertNotIn('class="diff hunks"', block)
+            self.assertIn('aria-expanded="false"', block)
+
+
+class SwiftCliTest(unittest.TestCase):
+    """Two packages can both have a target named App; each import stays inside its package."""
+
+    def test_shared_target_names_stay_separate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp, "repo")
+            repo.mkdir()
+            git(repo, "init", "-q", "-b", "main")
+            base = {
+                "ios/Package.swift": '// swift-tools-version: 5.9\nimport PackageDescription\nlet package = Package(name: "Phone")\n',
+                "ios/Sources/App/App.swift": "import Foundation\n",
+                "ios/Sources/Core/Core.swift": "let n = 1\n",
+                "mac/Package.swift": '// swift-tools-version: 5.9\nimport PackageDescription\nlet package = Package(name: "Desktop")\n',
+                "mac/Sources/App/App.swift": "import Foundation\n",
+                "mac/Sources/Core/Core.swift": "let n = 1\n",
+            }
+            for name, text in base.items():
+                Path(repo, name).parent.mkdir(parents=True, exist_ok=True)
+                Path(repo, name).write_text(text)
+            git(repo, "add", "-A")
+            git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base")
+            git(repo, "tag", "base")
+            head = {
+                "ios/Sources/App/App.swift": "import Core\n",
+                "mac/Sources/App/App.swift": "import Core\n",
+            }
+            for name, text in head.items():
+                Path(repo, name).write_text(text)
+            git(repo, "add", "-A")
+            git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "head")
+            out = Path(tmp, "page.html")
+            argv = [sys.executable, str(BIN), "--repo", str(repo), "--base", "base", "--root", ".", "--depth", "2", "--out", str(out)]
+            lines = subprocess.run(argv, capture_output=True, text=True, check=True).stdout.splitlines()
+            self.assertEqual(lines[0], "nodes +0 −0 ~2 edges +2 −0 drift=0")
+            self.assertEqual(sorted(lines[1:]), [
+                "Desktop.App -> Desktop.Core  mac/Sources/App/App.swift:1  no rules",
+                "Phone.App -> Phone.Core  ios/Sources/App/App.swift:1  no rules",
+            ])
 
 
 class PhpCliTest(unittest.TestCase):

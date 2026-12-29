@@ -103,7 +103,8 @@ def main(argv: list[str] | None = None) -> int:
     changed_files = set(bd.numstat)
     hunks = {m: source.hunks(base, args.head, sorted(set(files_of.get(m, [])) & changed_files)) for m in shown}
     # Full file behind each expansion header: head, or base when the branch removed the file.
-    need = sorted({p for m in shown for p in files_of.get(m, []) if p in changed_files and bd.numstat.get(p) is not None})
+    # Unchanged modules use the same text, so their panels can open too.
+    need = sorted({p for m in shown for p in files_of.get(m, [])})
     sources = source.read_all(args.head, [p for p in need if p in bd.head.files])
     sources.update(source.read_all(base, [p for p in need if p not in bd.head.files]))
     sources = {p: text for p, text in sources.items() if "\0" not in text}

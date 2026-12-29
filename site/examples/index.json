@@ -2,8 +2,8 @@
   {
     "id": "ferry",
     "language": "Rust",
-    "title": "ferry: layout lands in the crate",
-    "blurb": "A Rust crate named ferry adds a layout module. The renderer\u2019s new use is allowed; parse reaching into layout is drift.",
+    "title": "ferry: crate adds a layout module",
+    "blurb": "The crate adds a layout module. The renderer imports layout, which the rules allow. parse imports layout, which the rules do not allow.",
     "summary": {
       "base": "633f873c32bdf46e38b9e8a2ee22f4fdabf2b73b",
       "head": "fffc9e9bcf02d7f2c49a463e0eadedfb4ff59553",
@@ -60,8 +60,8 @@
   {
     "id": "notebook",
     "language": "Swift",
-    "title": "notebook: Share lands as a target",
-    "blurb": "A Swift package adds a Share target. App importing Share is allowed; Search importing Share is drift.",
+    "title": "notebook: package adds a Share target",
+    "blurb": "The package adds a Share target. App imports Share, which the rules allow. Search imports Share, which the rules do not allow.",
     "summary": {
       "base": "221adf1b19e13cec83f7ec6eb21871fccd4a9c58",
       "head": "52a0095c01e060c2d212a2903372f2a8fd76c93a",
@@ -114,10 +114,68 @@
     }
   },
   {
+    "id": "planner",
+    "language": "TypeScript and JavaScript",
+    "title": "planner: app syncs in the background",
+    "blurb": "The app adds a sync module. store.js becomes store.ts and stays the same module. format imports store, which the rules do not allow.",
+    "summary": {
+      "base": "f9448d6f5ebb524450ae484e5b1afd14947d4231",
+      "head": "1d627071c522d4c9acea5495fabba9c62fa6f72a",
+      "nodes": {
+        "added": [
+          "sync"
+        ],
+        "removed": [],
+        "changed": [
+          "app",
+          "format",
+          "store"
+        ]
+      },
+      "edges": {
+        "added": [
+          {
+            "src": "app",
+            "dst": "sync",
+            "file": "src/app.tsx",
+            "line": 4,
+            "verdict": "allowed"
+          },
+          {
+            "src": "format",
+            "dst": "store",
+            "file": "src/format.js",
+            "line": 1,
+            "verdict": "drift"
+          },
+          {
+            "src": "sync",
+            "dst": "api",
+            "file": "src/sync.ts",
+            "line": 1,
+            "verdict": "allowed"
+          },
+          {
+            "src": "sync",
+            "dst": "store",
+            "file": "src/sync.ts",
+            "line": 2,
+            "verdict": "allowed"
+          }
+        ],
+        "removed": []
+      },
+      "drift": 1,
+      "excluded": null,
+      "views": null,
+      "outside": []
+    }
+  },
+  {
     "id": "shop",
     "language": "Python",
-    "title": "shop: checkout starts charging",
-    "blurb": "A Python storefront adds payments. Checkout\u2019s new import is allowed; analytics reaching into the web layer is drift.",
+    "title": "shop: checkout imports payments",
+    "blurb": "Checkout now imports payments. Analytics imports web, which the rules do not allow.",
     "summary": {
       "base": "601f5e6e6ec4a32c02090c5f179e99945e9bcae8",
       "head": "7bca432eccf13105d80bc86e8a4a8fc9401897f9",
@@ -180,8 +238,8 @@
   {
     "id": "storefront",
     "language": "PHP",
-    "title": "storefront: checkout starts using Payments",
-    "blurb": "A namespaced PHP shop adds Payments. Checkout\u2019s new use is allowed; Reports reading Storefront is drift.",
+    "title": "storefront: checkout uses Payments",
+    "blurb": "Checkout now uses Payments. Reports uses Storefront, which the rules do not allow.",
     "summary": {
       "base": "1f895432b2f21825ef76556acc5a4b8e92e0144c",
       "head": "69ba560ec2d8053bf98da0f3dad215178a88338a",

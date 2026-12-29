@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 import math
 import re
 from collections import Counter
@@ -355,6 +354,26 @@ class Anchors:
                         f'<i>{old}</i><i>{head}</i>{mark}{highlight(path, line)}</span>')
         return f'<pre class="diff full">{"".join(rows)}</pre>'
 
+    def source_html(self, paths: list[str], sources: dict[str, str], removed: set[str] | None = None) -> str:
+        """Unchanged files: a header that expands to the code, and a second click that hides it again."""
+        removed = removed or set()
+        blocks = []
+        for path in paths:
+            source = sources.get(path)
+            if source is None or "\0" in source:
+                continue
+            fid = f"f{self.files}"
+            self.files += 1
+            self.paths.setdefault(path, fid)
+            gone = path in removed
+            side = "o" if gone else "n"
+            for i, _ in enumerate(source.splitlines(), 1):
+                self.lines.setdefault((path, side, i), f"{fid}-{side}{i}")
+            head = (f'<button type="button" class="fname mono" aria-expanded="false">{escape(path)}'
+                    f'<span class="hint more">show</span><span class="hint less">hide</span></button>')
+            blocks.append(f'<div class="file" id="{fid}">{head}{self._full_html(fid, path, source, [], gone)}</div>')
+        return "\n".join(blocks)
+
     def where(self, e: Edge, kind: str, panel: str | None) -> str | None:
         """The edge's own diff line, else its file's diff, else its source module's panel."""
         side = "o" if kind == "removed" else "n"
@@ -385,9 +404,6 @@ def _pct(covered: int, executable: int) -> str:
 
 
 def _metrics_section(report: Report, module_link) -> str:
-    tools = "; ".join(f"{escape(n)} {escape(v)}: {escape(what)}" for n, v, what in report.tools)
-    reports = ", ".join(escape(Path(r).name) for r in report.reports)
-    head = f'<p class="muted">{tools or "no metrics library"}{"; coverage from " + reports if reports else ""}.</p>'
     if not report.tools and not report.reports:
         return f'<section id="metrics"><h2>Metrics</h2>{INSTALL_HINT}</section>'
     body = "".join(
@@ -398,7 +414,7 @@ def _metrics_section(report: Report, module_link) -> str:
         for m, u in sorted(report.modules.items())
     ) or '<tr><td colspan="6" class="muted">No function, clone or covered line the branch touched.</td></tr>'
     hint = "" if report.tools else INSTALL_HINT
-    return (f'<section id="metrics"><h2>Metrics</h2>{head}{hint}<div class="scroll"><table><thead><tr><th>Module</th><th>Functions touched</th>'
+    return (f'<section id="metrics"><h2>Metrics</h2>{hint}<div class="scroll"><table><thead><tr><th>Module</th><th>Functions touched</th>'
             f'<th>Complexity Δ</th><th>Worst complexity</th><th>Duplication written</th><th>Diff coverage</th></tr></thead><tbody>{body}'
             '</tbody></table></div></section>')
 
@@ -447,13 +463,22 @@ def page(bd: BranchDiff, title: str, subtitle: str, diagrams: list[tuple[str, st
          sources: dict[str, str] | None = None) -> str:
     """diagrams: (view title, Mermaid text, modules it draws); one untitled diagram when there are no views.
     shown: every drawn module, one panel each.
-    sources: full text of each changed file, head revision, or base when the file was removed. Omitted, the page
-    shows the hunks only."""
+    sources: full text of each shown file, head revision, or base when the file was removed. Changed files
+    expand from the hunks to that text. A module with no hunks expands from its file headers to the same text.
+    Omitted, the page shows the hunks only."""
     every_id = _ids(bd)
     ids = {m: f"n-{every_id[m]}" for m in shown}
     anchors = Anchors()
     gone = set(bd.base.files) - set(bd.head.files)
-    diffs = {m: anchors.diff_html(hunks.get(m, ""), bd.numstat, sources, gone) for m in shown}
+    sources = sources or {}
+    paths_of: dict[ModuleId, set[str]] = {m: set() for m in shown}
+    for path, m in {**bd.base.files, **bd.head.files}.items():
+        if m in paths_of:
+            paths_of[m].add(path)
+    diffs = {}
+    for m in shown:
+        html = anchors.diff_html(hunks.get(m, ""), bd.numstat, sources, gone)
+        diffs[m] = html or anchors.source_html(sorted(paths_of[m]), sources, gone) or NO_CHANGES
     every = edges(bd)
     href = lambda e, kind: anchors.where(e, kind, ids.get(e.src))  # noqa: E731
 
@@ -481,15 +506,11 @@ def page(bd: BranchDiff, title: str, subtitle: str, diagrams: list[tuple[str, st
             out.append(f'<div><h3>{title} <span class="muted">{len(items)}</span></h3><ul>{li or "<li class=muted>none</li>"}</ul></div>')
         return f'<div class="conn">{"".join(out)}</div>'
 
-    paths_of: dict[ModuleId, set[str]] = {m: set() for m in shown}
-    for path, m in {**bd.base.files, **bd.head.files}.items():
-        if m in paths_of:
-            paths_of[m].add(path)
     state = lambda m: "added" if m in bd.added else "removed" if m in bd.removed else "changed" if m in bd.changed else "context"  # noqa: E731
     details = "\n".join(
         f'<details id="{ids[m]}"><summary><span class="mono">{escape(name(m))}</span> <span class="pill {state(m)}">{state(m)}</span>'
         + (f' <span class="mono muted">+{bd.changed[m][0]} −{bd.changed[m][1]}</span>' if m in bd.changed else "")
-        + f'</summary>{connections(m)}{_metrics_panel(metrics, paths_of[m], anchors) if metrics else ""}{diffs[m] or NO_CHANGES}</details>'
+        + f'</summary>{connections(m)}{_metrics_panel(metrics, paths_of[m], anchors) if metrics else ""}{diffs[m]}</details>'
         for m in shown
     )
     data: dict[str, list] = {"links": []}
@@ -510,7 +531,7 @@ def page(bd: BranchDiff, title: str, subtitle: str, diagrams: list[tuple[str, st
     counted = [s for _, s in outside if s]
     more = len(outside) - OUTSIDE_LIMIT
     outside_html = (
-        f'<details class="outside"><summary>{label}: not under the import root, or not a module in a language branch-graph reads '
+        f'<details class="outside"><summary>{label} '
         f'<span class="mono muted">+{sum(p for p, _ in counted)} −{sum(m for _, m in counted)}</span></summary><div class="metrics"><ul>'
         + "".join(f'<li><span class="mono">{escape(path)}</span> <span class="mono muted">{_stat(s)}</span></li>'
                   for path, s in outside[:OUTSIDE_LIMIT])
@@ -520,7 +541,7 @@ def page(bd: BranchDiff, title: str, subtitle: str, diagrams: list[tuple[str, st
         title=escape(title), subtitle=escape(subtitle), cdn=MERMAID_CDN, elk=ELK_CDN, graphs="\n".join(graphs), table=table, details=details,
         metrics=_metrics_section(metrics, module_link) if metrics else "",
         chips="".join(f'<span class="pill {c}">{escape(t)}</span>' for c, t in chips),
-        rest=f"{plural(rest, 'untouched module')} not drawn." if rest else "", outside=outside_html,
+        caption=f'<p>{plural(rest, "untouched module")} not drawn.</p>' if rest else "", outside=outside_html,
         data=json.dumps(data).replace("</", "<\\/"),
         light=_vars((colors or PALETTE)["light"]), dark=_vars((colors or PALETTE)["dark"]),
     )
@@ -678,7 +699,7 @@ code {{ font-family: var(--mono); font-size: .86em; }}
         <li><i class="line gone" aria-hidden="true"></i>import removed</li>
         <li><i class="box listed" aria-hidden="true"></i>untouched neighbor ×N</li>
       </ul>
-      <p>Dashed boxes list untouched neighbors. Click a module to highlight its imports; click an arrow for the line that created it. {rest}</p>
+      {caption}
     </div>
     {outside}
   </section>
@@ -719,6 +740,8 @@ try {{
     var el = document.getElementById(id);
     if (!el) return;
     var file = el.closest(".file");
+    // A line in a collapsed full file is hidden. Open that file so the link can land on the line.
+    if (file && el.closest("pre.full") && !file.classList.contains("open")) setOpen(file, true);
     // The hunk line is hidden while the full file is open. Land on the same head line there; a deleted line
     // is not in that view, so close the expansion and show the hunk again.
     if (file && file.classList.contains("open") && el.closest("pre.hunks")) {{

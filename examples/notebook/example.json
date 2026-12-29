@@ -1,9 +1,9 @@
 {
-  "title": "notebook: Share lands as a target",
+  "title": "notebook: package adds a Share target",
   "language": "Swift",
   "root": ".",
   "depth": 1,
-  "blurb": "A Swift package adds a Share target. App importing Share is allowed; Search importing Share is drift.",
+  "blurb": "The package adds a Share target. App imports Share, which the rules allow. Search imports Share, which the rules do not allow.",
   "notes": {
     "App -> Share": "the toolbar now opens a share sheet",
     "Share -> Notes": "a share sheet reads the open note",

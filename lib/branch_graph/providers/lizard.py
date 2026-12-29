@@ -10,7 +10,7 @@ MIN_DUPLICATE_TOKENS = 70  # lizard's own default for -Eduplicate
 
 class Lizard:
     name = "lizard"
-    measures = "complexity, lines and parameters per function; duplication"
+    measures = "complexity, lines, parameters, duplication"
 
     def version(self) -> str | None:
         try:
