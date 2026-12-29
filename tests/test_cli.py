@@ -474,5 +474,29 @@ class PhpCliTest(unittest.TestCase):
             self.assertEqual(sorted(lines[1:]), ["legacy.page -> App.Db  legacy/page.php:3  no rules", "legacy.page -> App.Web  legacy/page.php:2  no rules"])
 
 
+class JsTsCliTest(unittest.TestCase):
+    """A TypeScript checkout talking to a JavaScript module; a package import is dropped."""
+
+    def test_relative_imports_across_js_and_ts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp, "repo")
+            (repo / "src").mkdir(parents=True)
+            git(repo, "init", "-q", "-b", "main")
+            commit(repo, {
+                "src/cart.js": "export const n = 1\n",
+                "src/web.ts": "import { n } from './cart.js'\nexport const w = n\n",
+            }, "base")
+            git(repo, "tag", "base")
+            commit(repo, {
+                "src/pay.ts": "import { w } from './web'\nimport React from 'react'\nexport const p = w\n",
+                "src/cart.js": "export const n = 2\n",
+            }, "head")
+            out = Path(tmp, "page.html")
+            argv = [sys.executable, str(BIN), "--repo", str(repo), "--base", "base", "--root", "src", "--out", str(out)]
+            lines = subprocess.run(argv, capture_output=True, text=True, check=True).stdout.splitlines()
+            self.assertEqual(lines[0], "nodes +1 −0 ~1 edges +1 −0 drift=0")
+            self.assertEqual(lines[1:], ["pay -> web  src/pay.ts:1  no rules"])
+
+
 if __name__ == "__main__":
     unittest.main()
