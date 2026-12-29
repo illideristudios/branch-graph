@@ -7,7 +7,7 @@ from ..metrics import Measures
 
 class Radon:
     name = "radon"
-    measures = "maintainability index per Python file"
+    measures = "maintainability"
 
     def version(self) -> str | None:
         try:

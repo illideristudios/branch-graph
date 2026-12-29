@@ -1,0 +1,26 @@
+{
+  "title": "storefront: checkout uses Payments",
+  "language": "PHP",
+  "root": ".",
+  "depth": 2,
+  "blurb": "Checkout now uses Payments. Reports uses Storefront, which the rules do not allow.",
+  "notes": {
+    "Shop.Checkout -> Shop.Payments": "placeOrder charges the card",
+    "Shop.Reports -> Shop.Payments": "the daily report totals captured charges",
+    "Shop.Reports -> Shop.Storefront": "the report reads the last rendered checkout page"
+  },
+  "expect": {
+    "nodes": {
+      "added": ["Shop.Payments", "Shop.Reports"],
+      "removed": [],
+      "changed": ["Shop.Checkout", "Shop.Storefront"]
+    },
+    "drift": 1,
+    "edges_added": [
+      {"src": "Shop.Checkout", "dst": "Shop.Payments", "verdict": "allowed"},
+      {"src": "Shop.Reports", "dst": "Shop.Catalog", "verdict": "allowed"},
+      {"src": "Shop.Reports", "dst": "Shop.Payments", "verdict": "allowed"},
+      {"src": "Shop.Reports", "dst": "Shop.Storefront", "verdict": "drift"}
+    ]
+  }
+}

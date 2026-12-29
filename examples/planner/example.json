@@ -1,0 +1,22 @@
+{
+  "title": "planner: app syncs in the background",
+  "language": "TypeScript and JavaScript",
+  "root": "src",
+  "depth": 2,
+  "blurb": "The app adds a sync module. store.js becomes store.ts and stays the same module. format imports store, which the rules do not allow.",
+  "notes": {
+    "app -> sync": "start() refreshes the cards every minute",
+    "sync -> store": "sync replaces the stored cards with the fetched ones",
+    "format -> store": "the due label counts other cards due the same day"
+  },
+  "expect": {
+    "nodes": {"added": ["sync"], "removed": [], "changed": ["app", "format", "store"]},
+    "drift": 1,
+    "edges_added": [
+      {"src": "app", "dst": "sync", "verdict": "allowed"},
+      {"src": "format", "dst": "store", "verdict": "drift"},
+      {"src": "sync", "dst": "api", "verdict": "allowed"},
+      {"src": "sync", "dst": "store", "verdict": "allowed"}
+    ]
+  }
+}

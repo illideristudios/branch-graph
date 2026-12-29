@@ -1,0 +1,26 @@
+{
+  "title": "ferry: crate adds a layout module",
+  "language": "Rust",
+  "root": ".",
+  "depth": 2,
+  "blurb": "The crate adds a layout module. The renderer imports layout, which the rules allow. parse imports layout, which the rules do not allow.",
+  "notes": {
+    "ferry -> ferry.render": "the crate re-exports draw as its public entry",
+    "ferry.render -> ferry.layout": "draw() places nodes before it writes the SVG",
+    "ferry.parse -> ferry.layout": "the parser now asks layout for a default box size"
+  },
+  "expect": {
+    "nodes": {
+      "added": ["ferry.layout"],
+      "removed": [],
+      "changed": ["ferry", "ferry.parse", "ferry.render"]
+    },
+    "drift": 1,
+    "edges_added": [
+      {"src": "ferry.layout", "dst": "ferry.graph", "verdict": "allowed"},
+      {"src": "ferry", "dst": "ferry.render", "verdict": "allowed"},
+      {"src": "ferry.parse", "dst": "ferry.layout", "verdict": "drift"},
+      {"src": "ferry.render", "dst": "ferry.layout", "verdict": "allowed"}
+    ]
+  }
+}
