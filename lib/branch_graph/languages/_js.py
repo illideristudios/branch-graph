@@ -14,175 +14,189 @@ from . import _braces
 ModuleId = tuple[str, ...]
 
 DECL = (".d.ts", ".d.mts", ".d.cts")
-# Longest first so `.tsx` / `.mts` are not read as `.ts` / `.js`.
 STRIP = (".tsx", ".mts", ".cts", ".jsx", ".mjs", ".cjs", ".ts", ".js")
-TYPE = re.compile(r"\b(?:class|interface|enum)[ \t]+([A-Za-z_$][\w$]*)")
 
-# After comments are blanked. A from-clause cannot run into the next import/export or a semicolon.
-FROM = re.compile(r"\b(?:import|export)\b(?:(?!\b(?:import|export)\b)[^;])*?\bfrom\s*['\"]([^'\"]+)['\"]")
-SIDE = re.compile(r"\bimport\s*['\"]([^'\"]+)['\"]")
-CALL = re.compile(r"\b(?:require|import)\s*\(\s*['\"]([^'\"]+)['\"]")
+SPACE = re.compile(r"\s+")
+WORD = re.compile(r"[\w$]+")
+COMMENT = re.compile(r"//[^\n]*|/\*[\s\S]*?(?:\*/|\Z)")
+# One line only, so an apostrophe in JSX text cannot swallow the lines after it.
+STRING = re.compile(r"'(?:\\[\s\S]|[^'\\\n])*'|\"(?:\\[\s\S]|[^\"\\\n])*\"")
+TEMPLATE_TEXT = re.compile(r"(?:\\[\s\S]|\$(?!\{)|[^`\\$])*")
+REGEX = re.compile(r"/(?:\\[^\n]|\[(?:\\[^\n]|[^\]\\\n])*\]|[^/\\\[\n])+/[\w$]*")
+# Words an expression can follow, so a `/` after one starts a regex rather than divides.
+OPERATORS = {"return", "typeof", "case", "in", "of", "delete", "void", "throw", "new", "instanceof", "do", "else", "yield", "await"}
+CONTROL = {"if", "while", "for", "with"}
+
+# All matched on masked text, where a string is its quotes around blanks: `spec` is a span to read from the source.
+STATIC = re.compile(
+    r"(?:^|[;{}])[ \t]*(?P<at>import\b(?:(?!\b(?:import|export)\b)[\w$\s{},*'\"])*?\bfrom"
+    r"|import"
+    r"|export\b\s*(?:type\b\s*)?(?:\*(?:\s*as\s+[\w$'\" ]+?)?|\{[^{}]*\})\s*from)"
+    r"\s*(?P<q>['\"])(?P<spec>\s*)(?P=q)",
+    re.M,
+)
+CALL = re.compile(r"(?:(?<=\.\.\.)|(?<![\w$.]))(?P<at>require|import)\s*\(\s*(?P<q>['\"`])(?P<spec>\s*)(?P=q)\s*[,)]")
+TYPE = re.compile(r"\b(?:class|interface|enum)[ \t]+(?!extends\b|implements\b)([A-Za-z_$][\w$]*)")
 
 
-def blank_comments(source: str) -> str:
-    """The source with `//` and `/* */` comments blanked, strings and line numbers kept."""
+def _blank(text: str) -> str:
+    return re.sub(r"[^\n]", " ", text)
+
+
+# ponytail: a lexer, not a parser. JSX text is read as code, so an import written out as text at the start of a line
+# matches, and a `/` after `}` is always division. Upgrade path: tree-sitter, if reviews show wrong edges.
+def mask(source: str) -> str:
+    """The source, same length and lines, with comments, regexes and the insides of strings and templates blanked.
+
+    Quotes stay, and so does the `$` of a `${`, which keeps a computed template from reading as a constant one.
+    Code inside `${…}` stays too.
+    """
     out: list[str] = []
+    opened: list[str] = []  # "{", "${", "(", or "if(" for the parentheses of a control statement
+    value = False  # the last token ends a value, so a `/` divides it
+    word = ""  # the last token, when it is a word that is not a property name
     i, n = 0, len(source)
+
+    def template(start: int) -> int:
+        """Blank template text from `start` through its closing backtick or the next `${`."""
+        nonlocal value
+        end = TEMPLATE_TEXT.match(source, start).end()
+        out.append(_blank(source[start:end]))
+        value = source.startswith("`", end)
+        if value:
+            out.append("`")
+            return end + 1
+        if source.startswith("${", end):
+            out.append("$ ")
+            opened.append("${")
+            return end + 2
+        return n if end >= n else end
+
     while i < n:
         ch = source[i]
-        if ch in "'\"":
-            j = _quoted(source, i, ch)
-            out.append(source[i:j])
-            i = j
+        if m := SPACE.match(source, i):
+            out.append(m.group())
+            i = m.end()
+            continue
+        if m := COMMENT.match(source, i):
+            out.append(_blank(m.group()))
+            i = m.end()
+            continue
+        if m := WORD.match(source, i):
+            member = source[i - 1 : i] == "." and source[max(i - 3, 0) : i] != "..."
+            word = "" if member else m.group()
+            value = word not in OPERATORS
+            out.append(m.group())
+            i = m.end()
+            continue
+        before, word = word, ""
+        if m := STRING.match(source, i):
+            out.append(ch + _blank(m.group()[1:-1]) + ch)
+            value = True
+            i = m.end()
             continue
         if ch == "`":
-            j = _quoted(source, i, "`")
-            out.append(source[i:j])
-            i = j
+            out.append(ch)
+            i = template(i + 1)
             continue
-        if source.startswith("//", i):
-            j = source.find("\n", i)
-            j = n if j < 0 else j
-            out.append(" " * (j - i))
-            i = j
+        # `</` closes a JSX element.
+        if ch == "/" and not value and source[i - 1 : i] != "<" and (m := REGEX.match(source, i)):
+            out.append(_blank(m.group()))
+            value = True
+            i = m.end()
             continue
-        if source.startswith("/*", i):
-            end = source.find("*/", i + 2)
-            end = n if end < 0 else end + 2
-            out.append(re.sub(r"[^\n]", " ", source[i:end]))
-            i = end
-            continue
+        if ch == "}":
+            while opened and opened[-1].endswith("("):
+                opened.pop()
+            if opened and opened.pop() == "${":
+                out.append(" ")
+                i = template(i + 1)
+                continue
+            value = True
+        elif ch == "{":
+            opened.append(ch)
+            value = False
+        elif ch == "(":
+            opened.append("if(" if before in CONTROL else "(")
+            value = False
+        elif ch == ")":
+            value = not (opened and opened[-1].endswith("(") and opened.pop() == "if(")
+        elif ch == "]" or source[max(i - 1, 0) : i + 1] in ("++", "--"):
+            value = True
+        elif ch != "!":  # TypeScript's postfix `x!` is still a value
+            value = False
         out.append(ch)
         i += 1
     return "".join(out)
 
 
-def _quoted(source: str, i: int, quote: str) -> int:
-    j, n = i + 1, len(source)
-    while j < n:
-        if source[j] == "\\":
-            j += 2
-            continue
-        if source[j] == quote:
-            return j + 1
-        j += 1
-    return n
-
-
 def _strip_suffix(name: str) -> str:
-    lower = name.lower()
-    for ext in STRIP:
-        if lower.endswith(ext):
-            return name[: -len(ext)]
-    return name
+    return next((name[: -len(ext)] for ext in STRIP if name.endswith(ext)), name)
 
 
-def _fold(parts: tuple[str, ...]) -> tuple[str, ...]:
+def _fold(parts: tuple[str, ...]) -> ModuleId:
+    """A path under the root as a module: no suffix, and `index` is its directory. The root itself is `index`."""
     if not parts:
-        return parts
-    last = _strip_suffix(parts[-1])
-    parts = parts[:-1] + (last,)
-    if parts[-1] == "index" and len(parts) > 1:
-        parts = parts[:-1]
-    return parts
+        return ("index",)
+    parts = parts[:-1] + (_strip_suffix(parts[-1]),)
+    return parts[:-1] if parts[-1] == "index" and len(parts) > 1 else parts
 
 
-def _under_root(parts: tuple[str, ...], root: str) -> tuple[str, ...] | None:
-    if root in ("", "."):
-        return parts
-    prefix = PurePosixPath(root).parts
-    if parts[: len(prefix)] != prefix:
+def module_of(path: str, root: str) -> ModuleId | None:
+    if path.endswith(DECL):
         return None
-    return parts[len(prefix) :]
+    p = PurePosixPath(path)
+    return _fold((p.relative_to(root) if root not in ("", ".") else p).parts)
 
 
-def module_of(path: str, root: str, suffixes: tuple[str, ...]) -> ModuleId | None:
-    """Path under `root` with the suffix dropped; `index` is the directory, unless that would be empty."""
-    if path.endswith(DECL) or not path.endswith(suffixes):
-        return None
-    rel = _under_root(PurePosixPath(path).parts, root)
-    if not rel:
-        return None
-    return _fold(rel) or None
+def _root(path: str, module: ModuleId) -> tuple[str, ...]:
+    """The import root `module_of` dropped from `path` to name `module`."""
+    parts = PurePosixPath(path).parts
+    folded = _strip_suffix(parts[-1]) == "index" and module != ("index",)
+    return parts[: len(parts) - len(module) - folded]
 
 
-def _normalize(parts: list[str]) -> tuple[str, ...] | None:
-    out: list[str] = []
-    for part in parts:
-        if part in ("", "."):
-            continue
-        if part == "..":
-            if not out:
-                return None
-            out.pop()
-            continue
-        out.append(part)
-    return tuple(out)
+def resolve(path: str, module: ModuleId, spec: str, known: set[ModuleId]) -> ModuleId | None:
+    """The module `spec` names in the file at `path`, matched exactly: a missing file is no edge, never a near one.
 
-
-def _longest_suffix(parts: tuple[str, ...], known: set[ModuleId]) -> ModuleId | None:
-    return next((parts[i:] for i in range(len(parts)) if parts[i:] in known), None)
-
-
-def _longest_known(parts: ModuleId, known: set[ModuleId]) -> ModuleId | None:
-    return next((parts[:i] for i in range(len(parts), 0, -1) if parts[:i] in known), None)
-
-
-def resolve(importer: str, spec: str, known: set[ModuleId]) -> ModuleId | None:
-    """The known module `spec` names from `importer`, or None when it is external or unresolved.
-
-    Relative specifiers resolve from the importing file, then the longest suffix that is a known module
-    (so `--root` can hide a prefix). A `.js` suffix on a TypeScript import is stripped. Bare specifiers
-    are tried as a path under the same names; packages drop.
+    A relative specifier starts at the file. Any other is a path under the root when it has a `/`; a single name is
+    always a package, so `import 'events'` is not the root's own `events.js`.
     """
-    if not spec or spec.startswith(("node:", "data:", "http:", "https:", "/")):
+    if not spec.startswith("."):
+        parts = tuple(spec.split("/"))
+        target = _fold(parts) if len(parts) > 1 else None
+        return target if target in known else None
+    at = list(PurePosixPath(path).parent.parts)
+    for part in spec.split("/"):
+        if part == "..":
+            if not at:
+                return None
+            at.pop()
+        elif part not in ("", "."):
+            at.append(part)
+    root = _root(path, module)
+    if tuple(at[: len(root)]) != root:
         return None
-    if spec.startswith("."):
-        joined = _normalize(list(PurePosixPath(importer).parent.parts) + spec.split("/"))
-        if not joined:
-            return None
-        return _longest_suffix(_fold(joined), known)
-    parts = _fold(tuple(p for p in spec.split("/") if p and p != "."))
-    return _longest_known(parts, known) if parts else None
+    target = _fold(tuple(at[len(root) :]))
+    return target if target in known else None
 
 
-# ponytail: regex on comment-blanked source, not a parser. Misses `import(expr)` / `require(expr)`, tsconfig
-# `paths` and `baseUrl`, package.json `imports`/`exports`, and a specifier built at runtime. Upgrade path: a
-# JS parser (tree-sitter, or the TypeScript compiler API) if reviews show misses.
-def _string_spans(source: str) -> list[tuple[int, int]]:
-    spans, i, n = [], 0, len(source)
-    while i < n:
-        if source[i] in "'\"`":
-            j = _quoted(source, i, source[i])
-            spans.append((i, j))
-            i = j
-            continue
-        i += 1
-    return spans
-
-
+# ponytail: constant specifiers only. Misses tsconfig `paths` (`@/x`), package.json `imports`/`exports` and workspace
+# package names, `require.resolve`, and a specifier built at runtime. Upgrade path: read tsconfig.json as a manifest.
 def specifiers(source: str) -> Iterator[tuple[str, int]]:
-    """(specifier, line) for each ESM or CommonJS import the source names."""
-    text = blank_comments(source)
-    strings = _string_spans(text)
-    seen: set[tuple[int, str]] = set()
-    for pattern in (FROM, SIDE, CALL):
-        for m in pattern.finditer(text):
-            if any(start <= m.start() < end for start, end in strings):
-                continue
-            spec = m.group(1)
-            line = text.count("\n", 0, m.start()) + 1
-            key = (line, spec)
-            if key not in seen:
-                seen.add(key)
-                yield spec, line
+    """(specifier, line) for each ESM or CommonJS import, in source order."""
+    text = mask(source)
+    found = sorted((m.start("at"), *m.span("spec")) for pattern in (STATIC, CALL) for m in pattern.finditer(text))
+    for at, start, end in found:
+        yield source[start:end], text.count("\n", 0, at) + 1
 
 
-def imports(path: str, source: str, known: set[ModuleId]) -> Iterator[tuple[ModuleId, int]]:
+def imports(path: str, module: ModuleId, source: str, known: set[ModuleId]) -> Iterator[tuple[ModuleId, int]]:
     for spec, line in specifiers(source):
-        if (hit := resolve(path, spec, known)) is not None:
+        if (hit := resolve(path, module, spec, known)) is not None:
             yield hit, line
 
 
 def classes(source: str) -> list[tuple[str, int, int]]:
-    return _braces.ranges(blank_comments(source), TYPE)
+    # `_braces` reads `#` as a comment, which would hide the `{` of a `#private() {` method.
+    return _braces.ranges(re.sub(r"['\"`#]", " ", mask(source)), TYPE)

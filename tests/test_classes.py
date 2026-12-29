@@ -35,6 +35,10 @@ class ClassesTest(unittest.TestCase):
         ts_src = "interface Item {\n  n: number\n}\nenum Kind {\n  A\n}\nclass Store {\n}\n"
         self.assertEqual(ts.classes(ts_src), [("Item", 1, 3), ("Kind", 4, 6), ("Store", 7, 8)])
 
+    def test_javascript_class_with_braces_in_templates_and_regexes_and_private_methods(self):
+        src = "class A {\n  s = `}${'}'}`\n  r = /}/\n  #run() {\n    go()\n  }\n}\nconst B = class extends A {\n}\n"
+        self.assertEqual(js.classes(src), [("A", 1, 7)])
+
 
 if __name__ == "__main__":
     unittest.main()

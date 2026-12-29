@@ -1,7 +1,7 @@
 """TypeScript: a file is its path under the root, and ESM/CJS specifiers name modules.
 
 `.ts`, `.tsx`, `.mts` and `.cts` ship here. Declaration files (`.d.ts` and friends) are not modules.
-Resolution matches JavaScript: relative specifiers, `index` as the directory, a written `.js` suffix stripped.
+Resolution matches JavaScript: relative specifiers, `index` as the directory, a written suffix stripped.
 """
 
 from __future__ import annotations
@@ -22,10 +22,10 @@ class TypeScriptModule:
         return path.endswith(SUFFIXES)
 
     def module_of(self, path: str, root: str, source: str = "") -> ModuleId | None:
-        return _js.module_of(path, root, SUFFIXES)
+        return _js.module_of(path, root)
 
     def imports(self, path: str, module: ModuleId, source: str, known: set[ModuleId]) -> Iterator[tuple[ModuleId, int]]:
-        return _js.imports(path, source, known)
+        return _js.imports(path, module, source, known)
 
     def classes(self, source: str) -> list[tuple[str, int, int]]:
         return _js.classes(source)
