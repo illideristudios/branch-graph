@@ -35,6 +35,14 @@ class RegistryTest(unittest.TestCase):
     def test_swift_ships(self):
         self.assertEqual(languages.selector(languages.load())("Sources/App/X.swift").name, "swift")
 
+    def test_javascript_ships(self):
+        self.assertEqual(languages.selector(languages.load())("src/app.js").name, "javascript")
+        self.assertEqual(languages.selector(languages.load())("src/app.jsx").name, "javascript")
+
+    def test_typescript_ships(self):
+        self.assertEqual(languages.selector(languages.load())("src/app.ts").name, "typescript")
+        self.assertEqual(languages.selector(languages.load())("src/app.tsx").name, "typescript")
+
     def test_dropped_in_module_is_picked_up(self):
         with tempfile.TemporaryDirectory() as tmp:
             Path(tmp, "fake.py").write_text(FAKE)

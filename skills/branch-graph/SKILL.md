@@ -7,7 +7,7 @@ description: Use when a branch or pull request is opened, or when someone asks f
 
 Draws a branch's diff at module level: modules added (green), removed (red, dashed) and changed (`+N −M` lines), import edges added (thick) and removed (dashed), and drift (orange) where an `import-rules` block exists and no rule allows a new edge. Clicking a module highlights its imports; its panel lists every connection both ways and its diff, file by file with line numbers. Every arrow and every edge row links to the line that created it. It reads both revisions with `git ls-tree` and `git cat-file`, so nothing is checked out.
 
-The tool is `bin/branch-graph` two levels above this skill's base directory. Languages are modules in `lib/branch_graph/languages/`; Python, PHP and Swift ship.
+The tool is `bin/branch-graph` two levels above this skill's base directory. Languages are modules in `lib/branch_graph/languages/`; Python, PHP, Swift, JavaScript and TypeScript ship.
 
 ## Steps
 
@@ -22,6 +22,7 @@ The tool is `bin/branch-graph` two levels above this skill's base directory. Lan
    - `--depth` is how many module segments make one box: 2 for a packaged tree, 1 for a flat one.
    - PHP: a file is named by its `namespace` plus filename, or by its path under `--root` when it declares none. So `--root .` shows legacy code using namespaced code, and `--depth 2` gives vendor + package (`OpenEMR.Common`). Edges are `use` statements matched exactly, not `require`/`include`, `use function`, or inline `\Fq\Names` (on the OpenEMR fork the last is +2% module edges at depth 2).
    - Swift: a file belongs to its target (the directory under `Sources/` or `Tests/`, else the first directory under `--root`), and `import` lines name targets; system frameworks are dropped. `Package.swift` is not a module.
+   - JavaScript and TypeScript: a file is its path under `--root` with the suffix dropped; `index` is its directory. `.js` `.jsx` `.mjs` `.cjs` and `.ts` `.tsx` `.mts` `.cts` ship; `.d.ts` files are not modules. Edges are ESM `import`/`export … from`, side-effect `import`, `require()`, and `import()`, with relative specifiers resolved from the importing file and a written `.js` suffix stripped. Bare package names, `tsconfig` `paths`, and runtime specifiers are dropped.
    - `--exclude GLOB` (repeatable) drops every module whose collapsed name matches, with its edges and diffs, before anything is drawn or counted: `--exclude 'tests.*' --exclude 'evals.*'`.
    - `--max-nodes N` (at least 3) splits the drawing into views of at most N modules each, written as `page-1.mmd`…`page-K.mmd` instead of `page.mmd`, all shown on `page.html`. Each touched module belongs to one view; a view grows through its touched neighbours, and a touched module drawn in another view's context is labelled `in view k`. Unrelated clusters are always separate views.
    - `--rules ARCHITECTURE.md` reads the first ```` ```import-rules ```` fence (one `A -> B` glob pair per line). With no fence, every verdict is `no rules`. Never write rules into a file to get a verdict.
