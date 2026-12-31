@@ -43,7 +43,7 @@ class CliTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def run_cli(self, *extra):
-        argv = [sys.executable, str(BIN), "--repo", str(self.repo), "--base", "base", "--root", ".", "--out", str(self.out), *extra]
+        argv = [sys.executable, str(BIN), "--repo", str(self.repo), "--base", "base", "--root", ".", "--out", str(self.out), "--no-detect", *extra]
         return subprocess.run(argv, capture_output=True, text=True, check=True).stdout
 
     def test_summary_and_new_edges(self):
@@ -128,7 +128,7 @@ class CliTest(unittest.TestCase):
     def test_bad_colors_file_is_a_usage_error(self):
         colors = Path(self.tmp.name, "colors.json")
         colors.write_text('{"light": {"grene": "#0f0"}}')
-        argv = [sys.executable, str(BIN), "--repo", str(self.repo), "--base", "base", "--root", ".", "--out", str(self.out), "--colors", str(colors)]
+        argv = [sys.executable, str(BIN), "--repo", str(self.repo), "--base", "base", "--root", ".", "--out", str(self.out), "--no-detect", "--colors", str(colors)]
         run = subprocess.run(argv, capture_output=True, text=True)
         self.assertEqual(run.returncode, 2)
         self.assertIn("unknown token 'grene'", run.stderr)
@@ -147,10 +147,37 @@ class CliTest(unittest.TestCase):
     def test_a_bad_coverage_report_is_a_usage_error(self):
         bad = Path(self.tmp.name, "cov.txt")
         bad.write_text("nothing here\n")
-        argv = [sys.executable, str(BIN), "--repo", str(self.repo), "--base", "base", "--root", ".", "--out", str(self.out), "--coverage", str(bad)]
+        argv = [sys.executable, str(BIN), "--repo", str(self.repo), "--base", "base", "--root", ".", "--out", str(self.out), "--no-detect", "--coverage", str(bad)]
         run = subprocess.run(argv, capture_output=True, text=True)
         self.assertEqual(run.returncode, 2)
         self.assertIn("not a Cobertura, Clover or LCOV", run.stderr)
+        self.assertNotIn("Traceback", run.stderr)
+
+    def test_an_oversized_coverage_report_is_a_usage_error(self):
+        sys.path.insert(0, str(HERE.parent / "lib"))
+        from branch_graph import coverage_report
+        big = Path(self.tmp.name, "coverage.xml")
+        with big.open("wb") as handle:
+            handle.truncate(coverage_report.MAX_REPORT_BYTES + 1)
+        argv = [sys.executable, str(BIN), "--repo", str(self.repo), "--base", "base", "--root", ".", "--out", str(self.out), "--no-detect", "--coverage", str(big)]
+        run = subprocess.run(argv, capture_output=True, text=True)
+        self.assertEqual(run.returncode, 2)
+        self.assertIn("larger than", run.stderr)
+        self.assertNotIn("Traceback", run.stderr)
+
+    def test_a_coverage_report_with_a_dtd_is_a_usage_error(self):
+        dtd = Path(self.tmp.name, "coverage.xml")
+        dtd.write_text(
+            '<?xml version="1.0"?>\n<!DOCTYPE coverage [<!ENTITY x "b.py">]>\n'
+            '<coverage><packages><package><classes>'
+            '<class filename="&x;"><lines><line number="1" hits="1"/></lines></class>'
+            "</classes></package></packages></coverage>\n"
+        )
+        argv = [sys.executable, str(BIN), "--repo", str(self.repo), "--base", "base", "--root", ".", "--out", str(self.out), "--no-detect", "--coverage", str(dtd)]
+        run = subprocess.run(argv, capture_output=True, text=True)
+        self.assertEqual(run.returncode, 2)
+        self.assertIn("DOCTYPE or ENTITY", run.stderr)
+        self.assertNotIn("Traceback", run.stderr)
 
     @unittest.skipUnless(importlib.util.find_spec("lizard"), "lizard not installed")
     def test_touched_functions_with_complexity_before_and_after(self):
@@ -165,7 +192,7 @@ class CliTest(unittest.TestCase):
         for name in ("lizard", "radon"):
             (hidden / f"{name}.py").write_text('raise ImportError("hidden for this test")\n')
         env = {**os.environ, "PYTHONPATH": str(hidden) + os.pathsep + os.environ.get("PYTHONPATH", "")}
-        argv = [sys.executable, str(BIN), "--repo", str(self.repo), "--base", "base", "--root", ".", "--out", str(self.out)]
+        argv = [sys.executable, str(BIN), "--repo", str(self.repo), "--base", "base", "--root", ".", "--out", str(self.out), "--no-detect"]
         subprocess.run(argv, capture_output=True, text=True, check=True, env=env)
         self.assertIn("pip install lizard", self.out.read_text())
 
@@ -210,7 +237,7 @@ class CliTest(unittest.TestCase):
         Path(self.repo, "logo.png").write_bytes(b"\x89PNG\x00\x01")
         commit(self.repo, {"notes.md": "one\ntwo\n", "docs/d.py": "import a\n"}, "outside")
         report = Path(self.tmp.name, "summary.json")
-        argv = [sys.executable, str(BIN), "--repo", str(self.repo), "--base", "base", "--root", "docs", "--out", str(self.out),
+        argv = [sys.executable, str(BIN), "--repo", str(self.repo), "--base", "base", "--root", "docs", "--out", str(self.out), "--no-detect",
                 "--json", str(report)]
         lines = subprocess.run(argv, capture_output=True, text=True, check=True).stdout.splitlines()
         self.assertEqual(lines[0], "nodes +1 −0 ~0 edges +0 −0 drift=0 outside=4")
@@ -231,7 +258,7 @@ class CliTest(unittest.TestCase):
                                   capture_output=True, text=True, check=True).stdout.strip()
         git(self.repo, "-c", "user.name=t", "-c", "user.email=t@t", "tag", "-a", "v1", "-m", "v1", base_sha)
         report = Path(self.tmp.name, "summary.json")
-        argv = [sys.executable, str(BIN), "--repo", str(self.repo), "--base", "v1", "--root", ".", "--out", str(self.out),
+        argv = [sys.executable, str(BIN), "--repo", str(self.repo), "--base", "v1", "--root", ".", "--out", str(self.out), "--no-detect",
                 "--json", str(report)]
         subprocess.run(argv, capture_output=True, text=True, check=True)
         data = json.loads(report.read_text())
@@ -263,7 +290,7 @@ class CliTest(unittest.TestCase):
     def test_fail_on_drift_exits_1_when_drift(self):
         rules = Path(self.tmp.name, "ARCH.md")
         rules.write_text("```import-rules\nc -> b\n```\n")
-        argv = [sys.executable, str(BIN), "--repo", str(self.repo), "--base", "base", "--root", ".", "--out", str(self.out),
+        argv = [sys.executable, str(BIN), "--repo", str(self.repo), "--base", "base", "--root", ".", "--out", str(self.out), "--no-detect",
                 "--rules", str(rules), "--fail-on-drift"]
         run = subprocess.run(argv, capture_output=True, text=True)
         self.assertEqual(run.returncode, 1)
@@ -278,7 +305,7 @@ class CliTest(unittest.TestCase):
         rules = Path(self.tmp.name, "missing-rules.md")
         for fail_on_drift in (False, True):
             with self.subTest(fail_on_drift=fail_on_drift):
-                argv = [sys.executable, str(BIN), "--repo", str(self.repo), "--base", "base", "--root", ".", "--out", str(self.out),
+                argv = [sys.executable, str(BIN), "--repo", str(self.repo), "--base", "base", "--root", ".", "--out", str(self.out), "--no-detect",
                         "--rules", str(rules)]
                 if fail_on_drift:
                     argv.append("--fail-on-drift")
@@ -287,16 +314,16 @@ class CliTest(unittest.TestCase):
                 self.assertIn(str(rules), run.stderr)
 
     def test_fail_on_drift_without_rules_is_a_usage_error(self):
-        argv = [sys.executable, str(BIN), "--repo", str(self.repo), "--base", "base", "--root", ".", "--out", str(self.out),
+        argv = [sys.executable, str(BIN), "--repo", str(self.repo), "--base", "base", "--root", ".", "--out", str(self.out), "--no-detect",
                 "--fail-on-drift"]
         run = subprocess.run(argv, capture_output=True, text=True)
         self.assertEqual(run.returncode, 2)
-        self.assertIn("--fail-on-drift needs --rules", run.stderr)
+        self.assertIn("--fail-on-drift needs an import-rules block", run.stderr)
 
     def test_fail_on_drift_with_a_rules_file_without_a_fence_is_a_usage_error(self):
         rules = Path(self.tmp.name, "ARCH.md")
         rules.write_text("This document describes the project architecture.\n")
-        argv = [sys.executable, str(BIN), "--repo", str(self.repo), "--base", "base", "--root", ".", "--out", str(self.out),
+        argv = [sys.executable, str(BIN), "--repo", str(self.repo), "--base", "base", "--root", ".", "--out", str(self.out), "--no-detect",
                 "--rules", str(rules), "--fail-on-drift"]
         run = subprocess.run(argv, capture_output=True, text=True)
         self.assertEqual(run.returncode, 2)
@@ -305,7 +332,7 @@ class CliTest(unittest.TestCase):
     def test_fail_on_drift_exits_0_when_every_new_edge_is_allowed(self):
         rules = Path(self.tmp.name, "ARCH.md")
         rules.write_text("```import-rules\nc -> a\nc -> b\n```\n")
-        argv = [sys.executable, str(BIN), "--repo", str(self.repo), "--base", "base", "--root", ".", "--out", str(self.out),
+        argv = [sys.executable, str(BIN), "--repo", str(self.repo), "--base", "base", "--root", ".", "--out", str(self.out), "--no-detect",
                 "--rules", str(rules), "--fail-on-drift"]
         run = subprocess.run(argv, capture_output=True, text=True)
         self.assertEqual(run.returncode, 0)
@@ -318,7 +345,7 @@ class CliTest(unittest.TestCase):
     def test_default_exit_is_0_with_drift(self):
         rules = Path(self.tmp.name, "ARCH.md")
         rules.write_text("```import-rules\nc -> b\n```\n")
-        argv = [sys.executable, str(BIN), "--repo", str(self.repo), "--base", "base", "--root", ".", "--out", str(self.out),
+        argv = [sys.executable, str(BIN), "--repo", str(self.repo), "--base", "base", "--root", ".", "--out", str(self.out), "--no-detect",
                 "--rules", str(rules)]
         run = subprocess.run(argv, capture_output=True, text=True)
         self.assertEqual(run.returncode, 0)
@@ -347,7 +374,7 @@ class ExcludeAndViewsCliTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def run_cli(self, *extra):
-        argv = [sys.executable, str(BIN), "--repo", str(self.repo), "--base", "base", "--root", ".", "--out", str(self.out), *extra]
+        argv = [sys.executable, str(BIN), "--repo", str(self.repo), "--base", "base", "--root", ".", "--out", str(self.out), "--no-detect", *extra]
         return subprocess.run(argv, capture_output=True, text=True, check=True).stdout.splitlines()
 
     def views(self):
@@ -430,7 +457,7 @@ class FullFileCliTest(unittest.TestCase):
             Path(repo, "gone.py").unlink()
             commit(repo, {"long.py": changed, "keep.py": "import long\n"}, "head")
             out = Path(tmp, "page.html")
-            subprocess.run([sys.executable, str(BIN), "--repo", str(repo), "--base", "base", "--root", ".", "--out", str(out)],
+            subprocess.run([sys.executable, str(BIN), "--repo", str(repo), "--base", "base", "--root", ".", "--out", str(out), "--no-detect"],
                            check=True, capture_output=True, text=True)
             page = out.read_text()
             long = re.search(r'<div class="file" id="f\d+"><button[^>]*>long\.py.*?</div>', page, re.S).group(0)
@@ -458,7 +485,7 @@ class FullFileCliTest(unittest.TestCase):
             git(repo, "tag", "base")
             commit(repo, {"edit.py": "import keep\nVALUE = 1\n"}, "head")
             out = Path(tmp, "page.html")
-            subprocess.run([sys.executable, str(BIN), "--repo", str(repo), "--base", "base", "--root", ".", "--out", str(out)],
+            subprocess.run([sys.executable, str(BIN), "--repo", str(repo), "--base", "base", "--root", ".", "--out", str(out), "--no-detect"],
                            check=True, capture_output=True, text=True)
             page = out.read_text()
             panel = re.search(r'<details id="n-\d+"><summary><span class="mono">keep</span>.*?</details>', page, re.S).group(0)
@@ -502,7 +529,7 @@ class SwiftCliTest(unittest.TestCase):
             git(repo, "add", "-A")
             git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "head")
             out = Path(tmp, "page.html")
-            argv = [sys.executable, str(BIN), "--repo", str(repo), "--base", "base", "--root", ".", "--depth", "2", "--out", str(out)]
+            argv = [sys.executable, str(BIN), "--repo", str(repo), "--base", "base", "--root", ".", "--depth", "2", "--out", str(out), "--no-detect"]
             lines = subprocess.run(argv, capture_output=True, text=True, check=True).stdout.splitlines()
             self.assertEqual(lines[0], "nodes +0 −0 ~2 edges +2 −0 drift=0")
             self.assertEqual(sorted(lines[1:]), [
@@ -531,10 +558,22 @@ class PhpCliTest(unittest.TestCase):
                 "legacy/page.php": "<?php\nuse App\\Web;\nuse App\\Db;\nuse Symfony\\Yaml\\Yaml;\n",
             }, "head")
             out = Path(tmp, "page.html")
-            argv = [sys.executable, str(BIN), "--repo", str(repo), "--base", "base", "--root", ".", "--out", str(out)]
+            argv = [sys.executable, str(BIN), "--repo", str(repo), "--base", "base", "--root", ".", "--out", str(out), "--no-detect"]
             lines = subprocess.run(argv, capture_output=True, text=True, check=True).stdout.splitlines()
             self.assertEqual(lines[0], "nodes +1 −0 ~1 edges +2 −0 drift=0")
             self.assertEqual(sorted(lines[1:]), ["legacy.page -> App.Db  legacy/page.php:3  no rules", "legacy.page -> App.Web  legacy/page.php:2  no rules"])
+
+
+class CliHelpTest(unittest.TestCase):
+    def test_help_documents_omitted_root_default_out_and_fail_on_drift(self):
+        run = subprocess.run(
+            [sys.executable, str(BIN), "--help"],
+            capture_output=True, text=True, check=True,
+        )
+        help_text = " ".join(run.stdout.split())
+        self.assertIn("Omitted: . , or src when language modules live only under src/.", help_text)
+        self.assertIn("(default: branch-graph.html)", help_text)
+        self.assertIn("needs an import-rules block", help_text)
 
 
 class JsTsCliTest(unittest.TestCase):
@@ -555,7 +594,7 @@ class JsTsCliTest(unittest.TestCase):
                 "src/cart.js": "export const n = 2\n",
             }, "head")
             out = Path(tmp, "page.html")
-            argv = [sys.executable, str(BIN), "--repo", str(repo), "--base", "base", "--root", "src", "--out", str(out)]
+            argv = [sys.executable, str(BIN), "--repo", str(repo), "--base", "base", "--root", "src", "--out", str(out), "--no-detect"]
             lines = subprocess.run(argv, capture_output=True, text=True, check=True).stdout.splitlines()
             self.assertEqual(lines[0], "nodes +1 −0 ~1 edges +1 −0 drift=0")
             self.assertEqual(lines[1:], ["pay -> web  src/pay.ts:1  no rules"])

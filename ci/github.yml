@@ -1,0 +1,25 @@
+# Copy to .github/workflows/branch-graph.yml in the repository you review.
+# Checkout needs the full history so merge-base can run. persist-credentials is
+# false so the token is not left in .git/config. The action needs origin/<base>
+# present; fetch-depth: 0 already provides it.
+
+name: branch-graph
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  graph:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Optional: run your tests so coverage reports exist (coverage.xml, coverage.lcov, lcov.info).
+      # - run: <your test command>
+      # Replace COMMIT_SHA with the full 40-character commit that contains action.yml.
+      - uses: illideristudios/branch-graph@COMMIT_SHA

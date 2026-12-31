@@ -1,0 +1,97 @@
+name: branch-graph
+description: Draw the pull request as a module import graph, read existing coverage and import rules, and fail on drift when an import-rules block exists.
+author: Zach Gardner
+branding:
+  icon: git-branch
+  color: blue
+
+inputs:
+  root:
+    description: Directory imports are resolved from. Empty means auto, so the CLI infers the import root (including a src/ layout).
+    required: false
+    default: ""
+  depth:
+    description: Module path segments per node
+    required: false
+    default: "2"
+  base:
+    description: Base revision. Empty uses a named CI base such as GITHUB_BASE_REF. A named base missing from the repository is an error.
+    required: false
+    default: ""
+  rules:
+    description: Markdown file with an import-rules block. Empty reads ARCHITECTURE.md when it has a fence.
+    required: false
+    default: ""
+  coverage:
+    description: Coverage report path. Empty reads known Cobertura, Clover, and LCOV names in the worktree.
+    required: false
+    default: ""
+  notes:
+    description: JSON notes file. Empty reads branch-graph-notes.json when it exists.
+    required: false
+    default: ""
+  fail-on-drift:
+    description: Fail the job when a new import is drift. Needs an import-rules block.
+    required: false
+    default: "true"
+  out:
+    description: Directory for page.html, page.mmd, and summary.json. Empty uses $RUNNER_TEMP/branch-graph.
+    required: false
+    default: ""
+
+outputs:
+  page:
+    description: Path of the HTML page
+    value: ${{ steps.run.outputs.page }}
+  json:
+    description: Path of the JSON summary
+    value: ${{ steps.run.outputs.json }}
+  summary:
+    description: Path of summary.json for downloaders
+    value: ${{ steps.run.outputs.summary }}
+  dir:
+    description: Directory that holds the page, Mermaid source, and JSON summary
+    value: ${{ steps.artifact.outputs.dir }}
+  drift:
+    description: Count of new imports with the drift verdict
+    value: ${{ steps.run.outputs.drift }}
+
+runs:
+  using: composite
+  steps:
+    # v7.1.0, pinned to its commit: a tag can be moved.
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+      with:
+        python-version: "3.12"
+    - id: run
+      shell: bash
+      env:
+        BG_ROOT: ${{ inputs.root }}
+        BG_DEPTH: ${{ inputs.depth }}
+        BG_BASE: ${{ inputs.base }}
+        BG_RULES: ${{ inputs.rules }}
+        BG_COVERAGE: ${{ inputs.coverage }}
+        BG_NOTES: ${{ inputs.notes }}
+        BG_FAIL_ON_DRIFT: ${{ inputs.fail-on-drift }}
+        BG_OUT: ${{ inputs.out }}
+      run: python3 "$GITHUB_ACTION_PATH/bin/branch-graph-action"
+    - id: artifact
+      if: always()
+      shell: bash
+      env:
+        BG_DIR: ${{ steps.run.outputs.dir }}
+      run: |
+        dir="$BG_DIR"
+        if [ -z "$dir" ]; then
+          dir="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/branch-graph"
+          mkdir -p "$dir"
+          echo "branch-graph action produced no output directory" > "$dir/status.txt"
+        fi
+        echo "dir=$dir" >> "$GITHUB_OUTPUT"
+    # v4.6.2, pinned to its commit: a tag can be moved.
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      if: always()
+      with:
+        name: branch-graph
+        path: ${{ steps.artifact.outputs.dir }}
+        if-no-files-found: error

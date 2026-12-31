@@ -3,6 +3,7 @@ llvm-cov for Swift). branch-graph never runs tests; it reads what they left behi
 
 from __future__ import annotations
 
+import re
 import xml.etree.ElementTree as ET
 from pathlib import Path, PurePosixPath
 
@@ -31,11 +32,22 @@ def _add(out: Coverage, path: str | None, line: int, hits: int) -> None:
         out.setdefault(path, {})[line] = max(hits, out.get(path, {}).get(line, 0))
 
 
+MAX_REPORT_BYTES = 32 * 1024 * 1024
+# xml.etree still expands internal entities; a small DTD can balloon past the size cap.
+_DTD = re.compile(r"<!DOCTYPE|<!ENTITY", re.IGNORECASE)
+
+
 def read(report: Path, known: list[str]) -> Coverage:
-    """{repo path: {line: hits}} for every file of `report` that is one of `known`. ValueError when it is none of the formats."""
+    """{repo path: {line: hits}} for every file of `report` that is one of `known`. ValueError when it is none of the formats,
+    larger than MAX_REPORT_BYTES, or an XML report that declares a DTD or entities."""
+    size = report.stat().st_size
+    if size > MAX_REPORT_BYTES:
+        raise ValueError(f"coverage: {report} is larger than {MAX_REPORT_BYTES} bytes")
     text = report.read_text(errors="replace")
     out: Coverage = {}
     if text.lstrip().startswith("<"):
+        if _DTD.search(text):
+            raise ValueError(f"coverage: {report} must not contain a DOCTYPE or ENTITY declaration")
         try:
             root = ET.fromstring(text)
         except ET.ParseError as e:

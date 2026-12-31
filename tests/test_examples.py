@@ -118,6 +118,39 @@ class ExampleBuildTest(unittest.TestCase):
             self.assertIn(f'src="examples/{example.name}/page.html"', site)
             self.assertTrue((ROOT / "site" / "img" / f"{example.name}.png").is_file(), example.name)
 
+    def test_the_readme_and_site_explain_use_with_existing_tools_and_agents(self):
+        readme = (ROOT / "README.md").read_text()
+        site = (ROOT / "site" / "index.html").read_text()
+        for text in (readme, site):
+            self.assertIn("illideristudios/branch-graph", text)
+            self.assertIn("bin/branch-graph", text)
+            self.assertIn("skills/branch-graph/SKILL.md", text)
+            self.assertIn("SKILL.md", text)
+            self.assertIn("--repo", text)
+            self.assertIn("--coverage", text)
+            self.assertIn("--fail-on-drift", text)
+            self.assertIn("claude plugin install", text)
+            self.assertIn(".agents/skills/", text)
+            self.assertIn("branch-graph-notes.json", text)
+            self.assertIn("ARCHITECTURE.md", text)
+            self.assertIn("COMMIT_SHA", text)
+            self.assertNotIn("illideristudios/branch-graph@main", text)
+            self.assertIn("fetch-depth: 0", text)
+        self.assertNotIn("locriani/branch-graph", readme)
+        self.assertIn("ci/github.yml", readme)
+        self.assertIn("ci/gitlab.yml", readme)
+        self.assertIn("action.yml", readme)
+        self.assertIn('id="use"', site)
+        self.assertIn('id="agents"', site)
+        self.assertIn('href="#use"', site)
+        self.assertIn('href="#agents"', site)
+        skill = (ROOT / "skills" / "branch-graph" / "SKILL.md").read_text()
+        self.assertIn("branch-graph-notes.json", skill)
+        self.assertNotIn("Publish", skill)
+        self.assertNotIn("publishing", skill)
+        self.assertNotIn("Publish the page", skill)
+        self.assertNotIn("mermaid-check.py", skill)
+
     def test_a_rebuild_keeps_the_same_commit_shas(self):
         with tempfile.TemporaryDirectory() as tmp:
             with redirect_stdout(io.StringIO()):

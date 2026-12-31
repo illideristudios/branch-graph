@@ -49,6 +49,33 @@ class BinaryNumstatTest(unittest.TestCase):
             self.assertEqual(GitSource(tmp).numstat("HEAD~1", "HEAD", "."), {"a.py": (1, 1), "logo.png": None})
 
 
+class HasRevAndMergeBaseTest(unittest.TestCase):
+    def test_has_rev_true_and_false(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            git(tmp, "init", "-q", "-b", "main")
+            commit(tmp, {"a.py": "x = 1\n"}, "base")
+            source = GitSource(tmp)
+            self.assertTrue(source.has_rev("HEAD"))
+            self.assertTrue(source.has_rev("main"))
+            self.assertFalse(source.has_rev("no-such-rev"))
+            self.assertFalse(source.has_rev(""))
+
+    def test_merge_base_on_a_diverged_repo(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            git(tmp, "init", "-q", "-b", "main")
+            commit(tmp, {"a.py": "x = 1\n"}, "fork")
+            git(tmp, "tag", "fork")
+            git(tmp, "checkout", "-q", "-b", "topic")
+            commit(tmp, {"a.py": "x = 2\n"}, "topic")
+            git(tmp, "checkout", "-q", "main")
+            commit(tmp, {"b.py": "y = 1\n"}, "main")
+            source = GitSource(tmp)
+            fork = source.rev("fork")
+            self.assertEqual(source.merge_base("main", "topic"), fork)
+            self.assertNotEqual(source.rev("main"), fork)
+            self.assertNotEqual(source.rev("topic"), fork)
+
+
 class ChangedLinesTest(unittest.TestCase):
     def test_base_and_head_line_numbers_per_file(self):
         with tempfile.TemporaryDirectory() as tmp:

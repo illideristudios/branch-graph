@@ -9,36 +9,56 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 
-from branch_graph import coverage_report, languages, providers, render  # noqa: E402
+from branch_graph import coverage_report, discover, languages, providers, render  # noqa: E402
 from branch_graph.domain import exclude, name, parse_rules, verdict  # noqa: E402
 from branch_graph.git_source import GitSource  # noqa: E402
 from branch_graph.use_case import branch_graph, measure  # noqa: E402
 
 
+def _git_error(err: subprocess.CalledProcessError) -> str:
+    return (err.stderr or err.stdout or str(err)).strip() or str(err)
+
+
+def _write(path: Path, text: str) -> None:
+    """Write `text` at `path`. A symlink at that path is replaced, not followed."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.is_symlink():
+        path.unlink()
+    path.write_text(text)
+
+
+def _notes_object(raw: object, path: Path) -> dict[str, str]:
+    if not isinstance(raw, dict) or any(not isinstance(k, str) or not isinstance(v, str) for k, v in raw.items()):
+        raise ValueError(f"{path}: notes must be a JSON object of string keys to string values")
+    return raw
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="branch-graph", description=__doc__.splitlines()[0])
     p.add_argument("--repo", default=".")
-    p.add_argument("--base", help="default: git merge-base origin/main HEAD")
+    p.add_argument("--base", help="default: merge-base with a named CI base; a named CI base missing from the repository is an error. With no CI env: origin/main, origin/master, main, master, or the remote default")
     p.add_argument("--head", default="HEAD")
-    p.add_argument("--root", required=True, help="import root inside the repo, e.g. agent or scripts")
+    p.add_argument("--root", default=None, help="import root inside the repo, e.g. agent or scripts. Omitted: . , or src when language modules live only under src/. Explicit --root . stays .")
     p.add_argument("--depth", type=int, default=2, help="module path segments per node")
-    p.add_argument("--rules", type=Path, help="markdown file holding an ```import-rules block")
-    p.add_argument("--notes", type=Path, help='JSON {"A -> B": "why"} for the new edges')
+    p.add_argument("--rules", type=Path, help="markdown file holding an ```import-rules block; default: ARCHITECTURE.md when it has one")
+    p.add_argument("--notes", type=Path, help='JSON {"A -> B": "why"} for the new edges; default: branch-graph-notes.json when it exists')
     p.add_argument("--colors", type=Path, help='JSON {"light": {"add": "#1f8a4c", ...}, "dark": {...}} over the default palette')
     p.add_argument("--exclude", action="append", default=[], metavar="GLOB", help="drop modules whose name matches, e.g. 'tests.*'; repeatable")
     p.add_argument("--max-nodes", type=int, metavar="N", help="split the drawing into views of at most N modules, page-1.mmd…")
     p.add_argument("--coverage", action="append", default=[], type=Path, metavar="REPORT",
-                   help="Cobertura, Clover or LCOV report of the head revision; repeatable")
+                   help="Cobertura, Clover or LCOV report of the head revision; repeatable. Default: known report names in the repository")
     p.add_argument("--dup-scope", choices=("changed", "modules", "root"), default="modules",
                    help="where copies of changed code are looked for (default: the modules the branch touched)")
-    p.add_argument("--out", type=Path, required=True, help="page.html; page.mmd is written beside it")
+    p.add_argument("--out", type=Path, default=Path("branch-graph.html"), help="HTML page; the Mermaid source is written beside it (default: branch-graph.html)")
     p.add_argument("--json", type=Path, help="machine-readable summary: nodes, new and removed edges with verdicts, drift count, changed files outside the graph")
-    p.add_argument("--fail-on-drift", action="store_true", help="exit 1 when a new import has the verdict drift; the page and output are still written")
+    p.add_argument("--fail-on-drift", action="store_true", help="needs an import-rules block; exit 1 when a new import has the verdict drift; the page and output are still written")
+    p.add_argument("--no-detect", action="store_true", help="do not read ARCHITECTURE.md, coverage reports, or branch-graph-notes.json unless those flags are passed")
     p.add_argument("--title", help="page title; default: <repo> <short-head> branch graph")
     args = p.parse_args(argv)
 
@@ -48,92 +68,139 @@ def main(argv: list[str] | None = None) -> int:
         p.error(str(e))
 
     try:
-        rules = parse_rules(args.rules.read_text()) if args.rules else None
+        source = GitSource(args.repo)
+    except subprocess.CalledProcessError as e:
+        p.error(_git_error(e))
+    except ValueError as e:
+        p.error(str(e))
+    repo = Path(source.repo)
+    try:
+        head = source.resolve(args.head)
+    except ValueError:
+        p.error(f"--head {args.head} is not a commit in this repository")
+    except subprocess.CalledProcessError as e:
+        p.error(f"--head {args.head}: {_git_error(e)}")
+
+    detect = not args.no_detect
+    try:
+        rules_path = args.rules or (discover.rules(repo) if detect else None)
+        notes_path = args.notes or (discover.notes(repo) if detect else None)
+        coverage_paths = args.coverage or (discover.coverage(repo) if detect else [])
+        root = args.root if args.root is not None else discover.default_root(source, head)
+    except (ValueError, OSError) as e:
+        p.error(str(e))
+    except subprocess.CalledProcessError as e:
+        p.error(_git_error(e))
+
+    try:
+        rules = parse_rules(rules_path.read_text()) if rules_path else None
     except OSError as e:
         p.error(str(e))
     if args.fail_on_drift and rules is None:
-        p.error("--fail-on-drift needs --rules with an import-rules block: no import-rules block found, so no import can be drift")
+        if rules_path:
+            p.error(f"{rules_path}: no import-rules block found, so no import can be drift")
+        if args.no_detect:
+            p.error("--fail-on-drift needs an import-rules block: pass --rules")
+        p.error("--fail-on-drift needs an import-rules block: pass --rules, or keep one in ARCHITECTURE.md")
 
-    source = GitSource(args.repo)
-    base = args.base or source.merge_base("origin/main", args.head)
+    try:
+        if args.base:
+            if not source.has_rev(args.base):
+                p.error(f"--base {args.base} is not a commit in this repository")
+            base = source.resolve(args.base)
+        else:
+            base = discover.default_base(source, head)
+    except ValueError as e:
+        p.error(str(e))
+    except subprocess.CalledProcessError as e:
+        p.error(_git_error(e))
     select = languages.selector(languages.load())
-    bd = branch_graph(source, select, base, args.head, args.root, args.depth)
-    excluded = None
-    if args.exclude:
-        bd, excluded = exclude(bd, args.exclude)
+    try:
+        bd = branch_graph(source, select, base, head, root, args.depth)
+        excluded = None
+        if args.exclude:
+            bd, excluded = exclude(bd, args.exclude)
 
-    coverage: dict[str, dict[int, int]] = {}
-    for report in args.coverage:
+        coverage: dict[str, dict[int, int]] = {}
+        for report in coverage_paths:
+            try:
+                for path, hits in coverage_report.read(report, sorted(bd.head.files)).items():
+                    for line, n in hits.items():
+                        coverage.setdefault(path, {})[line] = max(n, coverage.get(path, {}).get(line, 0))
+            except (ValueError, OSError) as e:
+                p.error(str(e))
+        report = measure(source, select, providers.load(), base, head, root, bd, coverage or None,
+                         [str(r) for r in coverage_paths], args.dup_scope)
+        badges = render.badges(report)
+
         try:
-            for path, hits in coverage_report.read(report, sorted(bd.head.files)).items():
-                for line, n in hits.items():
-                    coverage.setdefault(path, {})[line] = max(n, coverage.get(path, {}).get(line, 0))
-        except (ValueError, OSError) as e:
+            notes = _notes_object(json.loads(notes_path.read_text()), notes_path) if notes_path else {}
+        except (OSError, json.JSONDecodeError, ValueError) as e:
             p.error(str(e))
-    report = measure(source, select, providers.load(), base, args.head, args.root, bd, coverage or None,
-                     [str(r) for r in args.coverage], args.dup_scope)
-    badges = render.badges(report)
+        verdicts = {e.key: verdict(e, rules) for e in bd.edges_added}
 
-    notes = json.loads(args.notes.read_text()) if args.notes else {}
-    verdicts = {e.key: verdict(e, rules) for e in bd.edges_added}
+        title = args.title or f"{Path(source.repo).name} {source.short(head)} branch graph"
+        subtitle = f"{source.short(base)} → {source.short(head)}  ·  root {root}  ·  depth {args.depth}"
+        stem = args.out.with_suffix("")
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        # A previous run's diagrams would be render-checked as this run's.
+        views_before = [f for f in stem.parent.glob(f"{stem.name}-*.mmd") if f.stem.removeprefix(f"{stem.name}-").isdigit()]
+        for stale in [args.out.with_suffix(".mmd"), *views_before]:
+            stale.unlink(missing_ok=True)
+        if args.max_nodes is None:
+            shown, rest = render.drawn(bd)
+            diagrams = [("", render.mermaid(bd, verdicts, shown, rest, badges=badges), shown)]
+            files = [args.out.with_suffix(".mmd")]
+        else:
+            try:
+                views = render.views(bd, args.max_nodes)
+            except ValueError as e:
+                p.error(str(e))
+            diagrams = [(v.title, render.view_mermaid(bd, verdicts, v, badges), v.shown) for v in views]
+            shown = sorted({m for v in views for m in v.shown})
+            rest = len(bd.base.nodes | bd.head.nodes) - len(shown)
+            files = [Path(f"{stem}-{k}.mmd") for k in range(1, len(views) + 1)]
+        files_of = {}
+        for path, module in {**bd.base.files, **bd.head.files}.items():
+            files_of.setdefault(module, []).append(path)
+        changed_files = set(bd.numstat)
+        hunks = {m: source.hunks(base, head, sorted(set(files_of.get(m, [])) & changed_files)) for m in shown}
+        # Full file behind each expansion header: head, or base when the branch removed the file.
+        # Unchanged modules use the same text, so their panels can open too.
+        need = sorted({p for m in shown for p in files_of.get(m, [])})
+        sources = source.read_all(head, [p for p in need if p in bd.head.files])
+        sources.update(source.read_all(base, [p for p in need if p not in bd.head.files]))
+        sources = {p: text for p, text in sources.items() if "\0" not in text}
 
-    title = args.title or f"{Path(source.repo).name} {source.short(args.head)} branch graph"
-    subtitle = f"{source.short(base)} → {source.short(args.head)}  ·  root {args.root}  ·  depth {args.depth}"
-    stem = args.out.with_suffix("")
-    # A previous run's diagrams would be render-checked as this run's.
-    views_before = [f for f in stem.parent.glob(f"{stem.name}-*.mmd") if f.stem.removeprefix(f"{stem.name}-").isdigit()]
-    for stale in [args.out.with_suffix(".mmd"), *views_before]:
-        stale.unlink(missing_ok=True)
-    if args.max_nodes is None:
-        shown, rest = render.drawn(bd)
-        diagrams = [("", render.mermaid(bd, verdicts, shown, rest, badges=badges), shown)]
-        files = [args.out.with_suffix(".mmd")]
-    else:
-        try:
-            views = render.views(bd, args.max_nodes)
-        except ValueError as e:
-            p.error(str(e))
-        diagrams = [(v.title, render.view_mermaid(bd, verdicts, v, badges), v.shown) for v in views]
-        shown = sorted({m for v in views for m in v.shown})
-        rest = len(bd.base.nodes | bd.head.nodes) - len(shown)
-        files = [Path(f"{stem}-{k}.mmd") for k in range(1, len(views) + 1)]
-    files_of = {}
-    for path, module in {**bd.base.files, **bd.head.files}.items():
-        files_of.setdefault(module, []).append(path)
-    changed_files = set(bd.numstat)
-    hunks = {m: source.hunks(base, args.head, sorted(set(files_of.get(m, [])) & changed_files)) for m in shown}
-    # Full file behind each expansion header: head, or base when the branch removed the file.
-    # Unchanged modules use the same text, so their panels can open too.
-    need = sorted({p for m in shown for p in files_of.get(m, [])})
-    sources = source.read_all(args.head, [p for p in need if p in bd.head.files])
-    sources.update(source.read_all(base, [p for p in need if p not in bd.head.files]))
-    sources = {p: text for p, text in sources.items() if "\0" not in text}
+        _write(args.out, render.page(bd, title, subtitle, diagrams, verdicts, notes, hunks, shown, rest, colors, excluded, report, sources))
+        for path, (_, mmd, _) in zip(files, diagrams):
+            _write(path, mmd)
 
-    args.out.write_text(render.page(bd, title, subtitle, diagrams, verdicts, notes, hunks, shown, rest, colors, excluded, report, sources))
-    for path, (_, mmd, _) in zip(files, diagrams):
-        path.write_text(mmd)
-
-    print(render.summary(bd, verdicts, excluded, None if args.max_nodes is None else len(diagrams)))
-    for e in bd.edges_added:
-        print(f"{e.key}  {e.file}:{e.line}  {verdicts[e.key]}")
-    drift = render.drift_count(verdicts)
-    if args.json:
-        args.json.write_text(json.dumps({
-            "base": source.rev(base),
-            "head": source.rev(args.head),
-            "nodes": {kind: sorted(name(m) for m in modules)
-                      for kind, modules in (("added", bd.added), ("removed", bd.removed), ("changed", bd.changed))},
-            "edges": {kind: [{"src": name(e.src), "dst": name(e.dst), "file": e.file, "line": e.line,
-                              **({"verdict": verdicts[e.key]} if kind == "added" else {})} for e in edges]
-                      for kind, edges in (("added", bd.edges_added), ("removed", bd.edges_removed))},
-            "drift": drift,
-            "excluded": excluded,
-            "views": None if args.max_nodes is None else len(diagrams),
-            # added and removed are null for a binary file.
-            "outside": [{"path": p, "added": None if s is None else s[0], "removed": None if s is None else s[1]}
-                        for p, s in sorted(bd.outside.items())],
-        }))
-    return 1 if args.fail_on_drift and drift else 0
+        print(render.summary(bd, verdicts, excluded, None if args.max_nodes is None else len(diagrams)))
+        for e in bd.edges_added:
+            print(f"{e.key}  {e.file}:{e.line}  {verdicts[e.key]}")
+        drift = render.drift_count(verdicts)
+        if args.json:
+            _write(args.json, json.dumps({
+                "base": source.rev(base),
+                "head": source.rev(head),
+                "nodes": {kind: sorted(name(m) for m in modules)
+                          for kind, modules in (("added", bd.added), ("removed", bd.removed), ("changed", bd.changed))},
+                "edges": {kind: [{"src": name(e.src), "dst": name(e.dst), "file": e.file, "line": e.line,
+                                  **({"verdict": verdicts[e.key]} if kind == "added" else {})} for e in edges]
+                          for kind, edges in (("added", bd.edges_added), ("removed", bd.edges_removed))},
+                "drift": drift,
+                "excluded": excluded,
+                "views": None if args.max_nodes is None else len(diagrams),
+                # added and removed are null for a binary file.
+                "outside": [{"path": p, "added": None if s is None else s[0], "removed": None if s is None else s[1]}
+                            for p, s in sorted(bd.outside.items())],
+            }))
+        return 1 if args.fail_on_drift and drift else 0
+    except subprocess.CalledProcessError as e:
+        p.error(_git_error(e))
+    except ValueError as e:
+        p.error(str(e))
 
 
 if __name__ == "__main__":

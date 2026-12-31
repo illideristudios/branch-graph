@@ -1,0 +1,40 @@
+# Copy into .gitlab-ci.yml in the repository you review.
+# GIT_DEPTH 0 gives merge-base the history it needs. The CLI reads
+# CI_MERGE_REQUEST_TARGET_BRANCH_NAME and CI_MERGE_REQUEST_DIFF_BASE_SHA.
+# Replace COMMIT_SHA with the full 40-character commit that contains this tree.
+
+branch-graph:
+  image: python:3.14
+  variables:
+    GIT_DEPTH: 0
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  before_script:
+    - git clone https://github.com/illideristudios/branch-graph.git /tmp/branch-graph
+    - git -C /tmp/branch-graph checkout COMMIT_SHA
+    - git fetch origin -- "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+  script:
+    # Optional: run your tests so coverage reports exist (coverage.xml, coverage.lcov, lcov.info).
+    - |
+      if [ -L branch-graph-out ]; then
+        echo "branch-graph-out is a symlink" >&2
+        exit 1
+      fi
+      mkdir -p branch-graph-out
+      for path in branch-graph-out/page.html branch-graph-out/page.mmd branch-graph-out/summary.json; do
+        if [ -L "$path" ]; then
+          rm -f "$path"
+        fi
+      done
+      extra=""
+      repo="$(git rev-parse --show-toplevel)"
+      if python3 -c "import sys; sys.path.insert(0, '/tmp/branch-graph/lib'); from pathlib import Path; from branch_graph.discover import rules; sys.exit(0 if rules(Path(sys.argv[1])) else 1)" "$repo"; then
+        extra="--fail-on-drift"
+      fi
+      python3 /tmp/branch-graph/bin/branch-graph --out branch-graph-out/page.html --json branch-graph-out/summary.json $extra
+  artifacts:
+    when: always
+    paths:
+      - branch-graph-out/page.html
+      - branch-graph-out/page.mmd
+      - branch-graph-out/summary.json

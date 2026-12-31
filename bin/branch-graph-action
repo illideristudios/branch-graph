@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""GitHub Action entry: fetch the pull request base if it is named, run the CLI, write outputs."""
+
+from __future__ import annotations
+
+import html
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "lib"))
+
+CLI = HERE / "branch-graph"
+_TOKEN = re.compile(r"(https?://)([^/@\s]+@)", re.I)
+_AUTO_ROOT = {"", "auto"}
+
+
+def main() -> int:
+    out_dir = _out_dir()
+    page = out_dir / "page.html"
+    summary = out_dir / "summary.json"
+    code = 1
+    drift = ""
+    try:
+        workspace = Path(os.environ.get("GITHUB_WORKSPACE") or os.getcwd())
+        toplevel = _git_toplevel(workspace)
+        base_ref = (os.environ.get("GITHUB_BASE_REF") or "").strip()
+        if base_ref:
+            _fetch_base(toplevel, base_ref)
+        from branch_graph.discover import rules as find_rules
+
+        argv = [sys.executable, str(CLI), "--repo", str(toplevel), "--out", str(page), "--json", str(summary)]
+        if os.environ.get("BG_BASE"):
+            argv += ["--base", os.environ["BG_BASE"]]
+        root = (os.environ.get("BG_ROOT") or "").strip()
+        if root.lower() not in _AUTO_ROOT:
+            argv += ["--root", root]
+        argv += ["--depth", os.environ.get("BG_DEPTH") or "2"]
+        if os.environ.get("BG_RULES"):
+            argv += ["--rules", os.environ["BG_RULES"]]
+        if os.environ.get("BG_COVERAGE"):
+            argv += ["--coverage", os.environ["BG_COVERAGE"]]
+        if os.environ.get("BG_NOTES"):
+            argv += ["--notes", os.environ["BG_NOTES"]]
+        fail = (os.environ.get("BG_FAIL_ON_DRIFT") or "true").lower() in ("1", "true", "yes")
+        has_rules = bool(os.environ.get("BG_RULES")) or find_rules(toplevel) is not None
+        if fail and has_rules:
+            argv.append("--fail-on-drift")
+        run = subprocess.run(argv, cwd=toplevel)
+        code = run.returncode
+        if summary.is_file():
+            drift = str(json.loads(summary.read_text()).get("drift", ""))
+    except _ActionError as e:
+        print(str(e), file=sys.stderr)
+        code = 1
+    except Exception as e:
+        print(f"branch-graph action failed: {e}", file=sys.stderr)
+        code = 1
+    _ensure_uploadable(out_dir, page, code)
+    _output("page", str(page))
+    _output("json", str(summary))
+    _output("summary", str(summary))
+    _output("dir", str(out_dir))
+    _output("drift", drift)
+    _summary(page, summary, code, drift)
+    return code
+
+
+class _ActionError(Exception):
+    """A failure the job should see as a clear message, not a later CLI error."""
+
+
+def _out_dir() -> Path:
+    raw = (os.environ.get("BG_OUT") or "").strip()
+    if raw:
+        out_dir = Path(raw).resolve()
+    else:
+        out_dir = Path(os.environ.get("RUNNER_TEMP") or os.environ.get("TMPDIR") or "/tmp") / "branch-graph"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    return out_dir
+
+
+def _git_toplevel(workspace: Path) -> Path:
+    start = workspace.resolve() if workspace.exists() else workspace
+    found = _rev_parse_toplevel(start)
+    if found:
+        return found
+    if start.is_dir():
+        matches: list[Path] = []
+        for root, dirs, files in os.walk(start):
+            if ".git" in dirs or ".git" in files:
+                top = _rev_parse_toplevel(Path(root))
+                if top and top not in matches:
+                    matches.append(top)
+                dirs[:] = [d for d in dirs if d != ".git"]
+                continue
+            dirs[:] = [d for d in dirs if d != ".git"]
+        if len(matches) == 1:
+            return matches[0]
+        if len(matches) > 1:
+            raise _ActionError(
+                f"GITHUB_WORKSPACE {start} contains more than one git repository; "
+                "check out a single repository or set the workspace to that checkout"
+            )
+    raise _ActionError(f"no git repository found from GITHUB_WORKSPACE {workspace}")
+
+
+def _rev_parse_toplevel(path: Path) -> Path | None:
+    if not path.exists():
+        return None
+    run = _git(path, "rev-parse", "--show-toplevel")
+    if run.returncode != 0 or not run.stdout.strip():
+        return None
+    return Path(run.stdout.strip())
+
+
+def _fetch_base(repo: Path, base_ref: str) -> None:
+    if any(c in base_ref for c in "\n\r:") or base_ref.startswith("/") or ".." in base_ref:
+        raise _ActionError(f"GITHUB_BASE_REF {base_ref!r} is not a usable branch name")
+    remote_ref = f"refs/remotes/origin/{base_ref}"
+    refspec = f"+refs/heads/{base_ref}:{remote_ref}"
+    shallow = _git(repo, "rev-parse", "--is-shallow-repository")
+    is_shallow = shallow.returncode == 0 and shallow.stdout.strip() == "true"
+    if is_shallow:
+        unshallow = _git(repo, "fetch", "--unshallow", "--update-head-ok", "--", "origin")
+        if unshallow.returncode != 0:
+            deepen = _git(repo, "fetch", "--deepen=2147483647", "--update-head-ok", "--", "origin")
+            if deepen.returncode != 0:
+                raise _ActionError(
+                    "failed to unshallow or deepen the checkout so merge-base can run: "
+                    + _redact((unshallow.stderr or deepen.stderr or "git fetch failed").strip())
+                )
+    fetched = _git(repo, "fetch", "--update-head-ok", "--", "origin", refspec)
+    if fetched.returncode != 0:
+        raise _ActionError(
+            f"failed to fetch origin/{base_ref} into {remote_ref}: "
+            + _redact((fetched.stderr or "git fetch failed").strip())
+        )
+    verify = _git(repo, "rev-parse", "--verify", "--quiet", f"{remote_ref}^{{commit}}")
+    if verify.returncode != 0:
+        raise _ActionError(f"fetch finished but {remote_ref} is missing; merge-base cannot run")
+
+
+def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["git", "-C", str(repo), *args],
+        capture_output=True,
+        text=True,
+        env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+    )
+
+
+def _redact(text: str) -> str:
+    return _TOKEN.sub(r"\1***@", text)
+
+
+def _ensure_uploadable(out_dir: Path, page: Path, code: int) -> None:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    if page.is_file():
+        return
+    status = out_dir / "status.txt"
+    if not status.is_file():
+        status.write_text(f"branch-graph did not write a page (exit {code})\n")
+
+
+def _output(name: str, value: str) -> None:
+    value = _one_line(value)
+    path = os.environ.get("GITHUB_OUTPUT")
+    if path:
+        with open(path, "a") as out:
+            out.write(f"{name}={value}\n")
+    else:
+        print(f"{name}={value}")
+
+
+def _one_line(value: str) -> str:
+    return value.replace("\r", " ").replace("\n", " ")
+
+
+def _md(value: object) -> str:
+    text = html.escape(_one_line(str(value)), quote=False)
+    return (
+        text.replace("\\", "\\\\")
+        .replace("`", "\\`")
+        .replace("[", "\\[")
+        .replace("]", "\\]")
+        .replace("(", "\\(")
+        .replace(")", "\\)")
+    )
+
+
+def _summary(page: Path, summary: Path, code: int, drift: str) -> None:
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not path:
+        return
+    lines = ["## branch-graph", ""]
+    if summary.is_file():
+        data = json.loads(summary.read_text())
+        lines.append(f"Drift: {_md(data.get('drift', 0))}")
+        added = data.get("edges", {}).get("added", [])
+        if added:
+            lines.append("")
+            lines.append("New imports:")
+            for edge in added:
+                src = _md(edge.get("src", ""))
+                dst = _md(edge.get("dst", ""))
+                file = _md(edge.get("file", ""))
+                line = _md(edge.get("line", ""))
+                verdict = _md(edge.get("verdict", ""))
+                lines.append(f"- `{src} -> {dst}` `{file}:{line}` {verdict}")
+    elif code:
+        lines.append("The graph was not written.")
+    lines += ["", f"Page: `{_md(page)}`", f"Exit: {code}", f"Drift count: {_md(drift) if drift else '—'}", ""]
+    with open(path, "a") as out:
+        out.write("\n".join(lines))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

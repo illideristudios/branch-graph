@@ -6,171 +6,174 @@
 <title>branch-graph</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
-<style>
-:root {
-  --bg: #f4f1ea;
-  --surface: #fffdf8;
-  --ink: #1c1915;
-  --muted: #6b645b;
-  --rule: #ddd6c8;
-  --accent: #2f5bd3;
-  --add: #1f8a4c;
-  --add-bg: #e3f4ea;
-  --del: #c23b3b;
-  --drift: #c2410c;
-  --drift-bg: #fdebdf;
-  --sans: "IBM Plex Sans", system-ui, sans-serif;
-  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #12151b;
-    --surface: #1a1f28;
-    --ink: #e4e8ef;
-    --muted: #98a2b3;
-    --rule: #2a313d;
-    --accent: #7aa2ff;
-    --add: #4cc27e;
-    --add-bg: #173323;
-    --del: #f07070;
-    --drift: #fb923c;
-    --drift-bg: #3a2414;
-  }
-}
-* { box-sizing: border-box; }
-html, body { margin: 0; }
-body {
-  background: var(--bg);
-  color: var(--ink);
-  font: 17px/1.55 var(--sans);
-}
-a { color: var(--accent); text-underline-offset: 2px; }
-.wrap { width: min(1120px, calc(100% - 32px)); margin: 0 auto; }
-nav {
-  position: sticky; top: 0; z-index: 2;
-  background: color-mix(in srgb, var(--bg) 92%, transparent);
-  backdrop-filter: blur(8px);
-  border-bottom: 1px solid var(--rule);
-}
-nav .wrap { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: center; padding: 12px 0; }
-nav strong { font-family: var(--mono); font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }
-nav a { color: var(--muted); text-decoration: none; font-size: .95rem; }
-nav a:hover { color: var(--ink); }
-header.hero { padding: 48px 0 28px; }
-.kicker {
-  font: 500 12px/1 var(--mono);
-  letter-spacing: .14em;
-  text-transform: uppercase;
-  color: var(--muted);
-  margin: 0 0 14px;
-}
-h1 {
-  font-size: clamp(2rem, 5vw, 3.4rem);
-  line-height: 1.08;
-  letter-spacing: -.03em;
-  margin: 0 0 16px;
-  max-width: 16em;
-}
-.lede { font-size: 1.15rem; max-width: 42rem; color: var(--muted); margin: 0 0 22px; }
-.actions { display: flex; flex-wrap: wrap; gap: 10px; }
-.btn {
-  display: inline-block;
-  padding: 8px 14px;
-  border-radius: 999px;
-  border: 1px solid var(--ink);
-  color: var(--ink);
-  text-decoration: none;
-  font-weight: 500;
-}
-.btn.primary { background: var(--ink); color: var(--bg); }
-.hero-shot, .shot, .live {
-  display: block;
-  width: 100%;
-  border: 1px solid var(--rule);
-  border-radius: 10px;
-  background: var(--surface);
-}
-.hero-shot, .shot { height: auto; }
-.hero-shot { margin-top: 28px; }
-.live { height: 760px; }
-section { padding: 28px 0 8px; }
-h2 { font-size: 1.35rem; margin: 0 0 8px; letter-spacing: -.02em; }
-.section-lede { color: var(--muted); margin: 0 0 18px; max-width: 40rem; }
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-  gap: 14px;
-}
-.card {
-  background: var(--surface);
-  border: 1px solid var(--rule);
-  border-radius: 10px;
-  padding: 16px;
-}
-.card h3 { margin: 0 0 6px; font-size: 1rem; }
-.card p { margin: 0; color: var(--muted); font-size: .95rem; }
-.pill {
-  display: inline-block;
-  font: 500 12px/1 var(--mono);
-  padding: 4px 8px;
-  border-radius: 999px;
-  margin-bottom: 10px;
-}
-.pill.add { color: var(--add); background: var(--add-bg); }
-.pill.drift { color: var(--drift); background: var(--drift-bg); }
-.pill.lang { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
-.gallery { display: grid; gap: 32px; }
-.example header { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: baseline; margin-bottom: 10px; }
-.example h3 { margin: 0; font-size: 1.1rem; }
-.example p { margin: 0; color: var(--muted); }
-.tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
-.tabs button {
-  font: 500 13px/1 var(--mono);
-  color: var(--muted);
-  background: var(--surface);
-  border: 1px solid var(--rule);
-  border-radius: 999px;
-  padding: 7px 12px;
-  cursor: pointer;
-}
-.tabs button[aria-selected="true"] { color: var(--ink); border-color: var(--ink); }
-pre {
-  background: #1c1915;
-  color: #f4f1ea;
-  padding: 16px 18px;
-  border-radius: 10px;
-  overflow-x: auto;
-  font: 13.5px/1.5 var(--mono);
-}
-@media (prefers-color-scheme: dark) {
-  pre { background: #0c0e12; }
-}
-footer { padding: 40px 0 56px; color: var(--muted); font-size: .95rem; }
-.langs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
-</style>
+<link rel="stylesheet" href="site.css">
 </head>
 <body>
   <nav>
     <div class="wrap">
       <strong>branch-graph</strong>
+      <a href="#use">Use</a>
+      <a href="#agents">Agents</a>
       <a href="#features">Features</a>
       <a href="#languages">Languages</a>
       <a href="#examples">Examples</a>
-      <a href="#run">Run</a>
     </div>
   </nav>
+
   <div class="wrap">
     <header class="hero">
-      <p class="kicker">branch-graph</p>
-      <h1>Import graph of a git branch</h1>
-      <p class="lede">branch-graph compares two git revisions and draws which modules import which. Open a module to see its diff. A new import links to the file and line that added it. If you pass an <code>import-rules</code> file, a new import with no matching rule is marked drift.</p>
+      <p class="kicker">Module import graph for a git branch</p>
+      <h1>See what a branch changed, at the import level</h1>
+      <p class="lede">branch-graph compares two git revisions in a repository you already have and draws which modules import which. Open a module to see its diff. A new import links to the file and line that added it.</p>
+      <p class="who">For people reviewing a branch or pull request. CI draws the page. An agent writes <code>branch-graph-notes.json</code>.</p>
       <div class="actions">
-        <a class="btn primary" href="#examples">Examples</a>
-        <a class="btn" href="examples/shop/page.html">Open the Python example</a>
+        <a class="btn primary" href="#use">Run the CLI</a>
+        <a class="btn" href="#examples">See an example</a>
       </div>
+      <div class="audience">
+        <article class="card">
+          <h3>Review a branch</h3>
+          <p>Run <code>bin/branch-graph</code> on a checkout you already have. The local CLI writes <code>branch-graph.html</code>.</p>
+          <p><a href="#use">How to use it</a></p>
+        </article>
+        <article class="card">
+          <h3>Draw it in CI</h3>
+          <p>CI is the mechanical path. The GitHub Action and the GitLab snippet run the same CLI and upload the page.</p>
+          <p><a href="#use">CI setup</a></p>
+        </article>
+        <article class="card">
+          <h3>Write notes with an agent</h3>
+          <p>Follow <code>skills/branch-graph/SKILL.md</code>. The agent writes <code>branch-graph-notes.json</code> for each new import.</p>
+          <p><a href="#agents">Agent setup</a></p>
+        </article>
+      </div>
+      <p class="shot-label">Live Python example. <a href="examples/shop/page.html">Open this page</a></p>
       <iframe class="live hero-shot" src="examples/shop/page.html" title="shop: checkout imports payments"></iframe>
       <noscript><img class="hero-shot" src="img/shop.png" alt="Python shop example module graph"></noscript>
     </header>
+
+    <section id="use">
+      <h2>Run it on a repository you already have</h2>
+      <p class="section-lede">Clone this project, run the CLI against the repository you are reviewing, and open the page it writes. Your checkout, test runner, and pull requests stay in place. Coverage comes from the newest known report. branch-graph does not run tests.</p>
+
+      <div class="use">
+        <article class="card">
+          <h3>1. Get the tool</h3>
+          <p>Clone <code>illideristudios/branch-graph</code>. You need <code>python3</code> 3.11+ and <code>git</code>. Claude Code can install the same tree as a plugin; that path is under <a href="#agents">Agents</a>.</p>
+        </article>
+        <article class="card">
+          <h3>2. Run it on your branch</h3>
+          <p>From the repository you are reviewing, run <code>bin/branch-graph</code>. Both revisions are read with <code>git</code>. When <code>--root</code> is omitted, the CLI uses <code>.</code>, or <code>src</code> when language modules live only under <code>src/</code>. Pass <code>--root .</code> to keep the repository root as the import root.</p>
+        </article>
+        <article class="card">
+          <h3>3. Open the page</h3>
+          <p>Open <code>branch-graph.html</code>, or the HTML file named by <code>--out</code>. The Mermaid source is written beside it. Add <code>?theme=dark</code> or <code>?theme=light</code> to pin the palette.</p>
+        </article>
+      </div>
+
+      <pre>git clone https://github.com/illideristudios/branch-graph.git
+
+# from the repository you are reviewing
+python3 /path/to/branch-graph/bin/branch-graph</pre>
+
+      <h3 class="block">Defaults</h3>
+      <dl class="facts">
+        <div>
+          <dt><code>--repo</code></dt>
+          <dd>Defaults to <code>.</code>, the repository you are reviewing.</dd>
+        </div>
+        <div>
+          <dt><code>--base</code></dt>
+          <dd>Defaults to merge-base with a named CI revision. A named CI base that is missing from the repository is an error. With no CI environment, the default is <code>origin/main</code>, <code>origin/master</code>, <code>main</code>, <code>master</code>, then the remote default or <code>origin/HEAD</code>.</dd>
+        </div>
+        <div>
+          <dt><code>--head</code></dt>
+          <dd>Defaults to <code>HEAD</code>. For a merged pull request, pass <code>--base $(git merge-base &lt;merge&gt;^1 &lt;merge&gt;^2) --head &lt;merge&gt;^2</code>.</dd>
+        </div>
+        <div>
+          <dt><code>--root</code></dt>
+          <dd>When omitted, the default is <code>.</code>, or <code>src</code> when language modules live only under <code>src/</code>. Pass <code>--root .</code> to keep the repository root as the import root. A tree that imports from <code>agent/</code> or <code>scripts/</code> uses that directory as <code>--root</code>.</dd>
+        </div>
+        <div>
+          <dt><code>--depth</code></dt>
+          <dd><code>--depth 2</code> puts two path segments in each box.</dd>
+        </div>
+      </dl>
+
+      <h3 class="block">Import rules and CI</h3>
+      <p>If <code>ARCHITECTURE.md</code> holds an <code>import-rules</code> fence with at least one <code>A -&gt; B</code> pair, the CLI reads it. <code>--fail-on-drift</code> needs that block, exits 1 when a new import matches no rule, and still writes the page. The Action and the GitLab snippet add that flag when rules exist. Copy-paste CLI commands on this page omit <code>--fail-on-drift</code>. Pass that flag when the block exists. <code>--json</code> writes the summary a CI job can read.</p>
+
+      <dl class="facts">
+        <div>
+          <dt>GitHub Action</dt>
+          <dd>Writes <code>page.html</code>, <code>page.mmd</code>, and <code>summary.json</code> in <code>$RUNNER_TEMP/branch-graph</code> and uploads the GitHub artifact named <code>branch-graph</code>.</dd>
+        </div>
+        <div>
+          <dt>GitLab snippet</dt>
+          <dd>Writes <code>branch-graph-out/page.html</code>, <code>branch-graph-out/page.mmd</code>, and <code>branch-graph-out/summary.json</code>.</dd>
+        </div>
+        <div>
+          <dt>Pin</dt>
+          <dd>Pin consumers to <code>COMMIT_SHA</code>. <code>COMMIT_SHA</code> is the full commit that contains <code>action.yml</code>. <code>origin/main</code> holds this work after it is published.</dd>
+        </div>
+      </dl>
+
+      <p>Copy <code>ci/github.yml</code> for GitHub Actions. Pin <code>illideristudios/branch-graph@COMMIT_SHA</code>. Checkout needs <code>fetch-depth: 0</code>.</p>
+      <pre>- uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+  with:
+    fetch-depth: 0
+    persist-credentials: false
+# Replace COMMIT_SHA with the full 40-character commit that contains action.yml.
+- uses: illideristudios/branch-graph@COMMIT_SHA</pre>
+      <p>GitLab CI is <code>ci/gitlab.yml</code>. Check out <code>COMMIT_SHA</code>. A job that already has Python can run:</p>
+      <pre>python3 /path/to/branch-graph/bin/branch-graph \
+  --json summary.json</pre>
+      <p class="note"><code>--fail-on-drift</code> needs an <code>import-rules</code> block. Pass that flag when the block exists. <code>--no-detect</code> skips the automatic read of rules, coverage, and notes. When <code>--coverage</code> is omitted, the CLI uses the newest known report that parses. <code>branch-graph-notes.json</code> is a JSON object of strings.</p>
+
+      <h3 class="block">Existing tools</h3>
+      <p>branch-graph reads what those tools already produce. Coverage comes from the newest known report. The tool does not run tests.</p>
+      <div class="table-wrap">
+      <table class="tools">
+        <thead>
+          <tr><th>Tool</th><th>What you do</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>git</code></td><td>Required. Both revisions are read from the repository you already have.</td></tr>
+          <tr><td><code>python3</code> 3.11+</td><td>Required. Runs <code>bin/branch-graph</code>.</td></tr>
+          <tr><td>A browser</td><td>Opens the written HTML page.</td></tr>
+          <tr><td>Your test runner</td><td>Keep using it. Leave the coverage report where the runner already writes it.</td></tr>
+          <tr><td>GitHub Actions</td><td>Copy <code>ci/github.yml</code>. The action runs the CLI and uploads the GitHub artifact named <code>branch-graph</code>.</td></tr>
+          <tr><td>GitLab CI</td><td>Copy <code>ci/gitlab.yml</code>. The snippet writes <code>branch-graph-out/page.html</code>, <code>branch-graph-out/page.mmd</code>, and <code>branch-graph-out/summary.json</code>.</td></tr>
+          <tr><td><code>lizard</code>, <code>radon</code></td><td>Optional. Install them into the same Python that runs the CLI. They score functions whose lines the branch changed.</td></tr>
+        </tbody>
+      </table>
+      </div>
+      <p class="note">Coverage reports those tools already write: Python <code>coverage xml</code> or <code>coverage lcov</code>; PHPUnit <code>--coverage-cobertura</code> or <code>--coverage-clover</code>; Swift <code>llvm-cov export -format=lcov</code>. When <code>--coverage</code> is omitted, the CLI uses the newest known report that parses, including <code>coverage.xml</code>, <code>coverage.lcov</code>, <code>lcov.info</code>, and <code>coverage/lcov.info</code>. <code>--coverage</code> is repeatable when the report is not in a known path. Reports may be Cobertura, Clover, or LCOV of the head revision.</p>
+    </section>
+
+    <section id="agents">
+      <h2>Agents</h2>
+      <p class="section-lede">The review procedure is <code>skills/branch-graph/SKILL.md</code>. Use it when a branch or pull request is opened, or when someone asks why a new import exists. CI is mechanical and draws the graph. The agent writes <code>branch-graph-notes.json</code>.</p>
+      <div class="use">
+        <article class="card">
+          <h3>Claude Code</h3>
+          <p>Install the plugin, then start a new session. Ask for notes on the branch graph, or open the pull request. The skill reads the downloaded CI summary when that run exists.</p>
+        </article>
+        <article class="card">
+          <h3>Cursor, Codex, and other Agent Skills readers</h3>
+          <p>Those agents look in <code>.agents/skills/</code>, <code>.cursor/skills/</code>, <code>.claude/skills/</code>, and <code>~/.agents/skills/</code>. This repository keeps the skill at <code>skills/branch-graph/</code>. Clone this repository, then tell the agent to read that <code>SKILL.md</code>.</p>
+        </article>
+      </div>
+      <pre>claude plugin marketplace add illideristudios/branch-graph
+claude plugin install branch-graph@branch-graph</pre>
+      <p class="note">Update with <code>claude plugin marketplace update branch-graph</code>, then <code>claude plugin update branch-graph@branch-graph</code>. The installed copy is under <code>~/.claude/plugins/cache/branch-graph/branch-graph/&lt;version&gt;/</code>.</p>
+      <p class="note">For Cursor or Codex, the prompt can be: read <code>/path/to/branch-graph/skills/branch-graph/SKILL.md</code> and write notes for the new imports in this repository. The agent needs <code>python3</code> 3.11+ and <code>git</code> on <code>PATH</code> when no CI run exists.</p>
+      <ol class="steps">
+        <li>Get the new edges from the downloaded CI <code>summary.json</code>, or run the CLI once if no CI run exists. On GitHub, download the artifact named <code>branch-graph</code>. <code>summary.json</code> is inside that artifact. On GitLab, download <code>branch-graph-out/page.html</code>, <code>branch-graph-out/page.mmd</code>, and <code>branch-graph-out/summary.json</code>. The summary is <code>branch-graph-out/summary.json</code>.</li>
+        <li>Write <code>branch-graph-notes.json</code> from the code at each <code>file:line</code>.</li>
+        <li>Leave the notes file for the next CI run. When no CI exists and the why column must be filled locally, rerun the CLI.</li>
+      </ol>
+    </section>
 
     <section id="features">
       <h2>What the page shows</h2>
@@ -194,7 +197,7 @@ footer { padding: 40px 0 56px; color: var(--muted); font-size: .95rem; }
         <article class="card">
           <span class="pill lang">metrics</span>
           <h3>Complexity, duplication, and coverage</h3>
-          <p>If lizard or radon is installed, the page scores functions whose lines the branch changed, and shows the change from the base revision. Coverage comes from a report passed with <code>--coverage</code>. branch-graph does not run tests.</p>
+          <p>If lizard or radon is installed, the page scores functions whose lines the branch changed, and shows the change from the base revision. Coverage comes from the newest known report on disk, or from a report passed with <code>--coverage</code>. branch-graph does not run tests.</p>
         </article>
       </div>
     </section>
@@ -292,35 +295,10 @@ footer { padding: 40px 0 56px; color: var(--muted); font-size: .95rem; }
       </div>
     </section>
 
-    <section id="run">
-      <h2>Run</h2>
-      <p class="section-lede">This command reads both revisions from git and writes <code>page.html</code>. It does not check the files out.</p>
-      <pre>python3 bin/branch-graph --repo . --root . --depth 2 \
-  --rules ARCHITECTURE.md --title "branch review" --out /tmp/page.html</pre>
-    </section>
-
     <footer>
-      MIT licensed. Rebuild the example pages with <code>python3 examples/build.py</code>.
+      MIT licensed. Usage is in the <a href="https://github.com/illideristudios/branch-graph">README</a>. Rebuild the example pages with <code>python3 examples/build.py</code>.
     </footer>
   </div>
-  <script>
-    var tabs = document.querySelectorAll(".tabs [role=tab]");
-    var panels = document.querySelectorAll(".example");
-    function show(id) {
-      tabs.forEach(function (t) { t.setAttribute("aria-selected", t.dataset.example === id ? "true" : "false"); });
-      panels.forEach(function (panel) { panel.hidden = panel.dataset.example !== id; });
-    }
-    tabs.forEach(function (tab) {
-      tab.addEventListener("click", function () {
-        show(tab.dataset.example);
-        history.replaceState(null, "", "#" + tab.dataset.example);
-      });
-    });
-    var start = location.hash.slice(1);
-    if (Array.from(tabs).some(function (t) { return t.dataset.example === start; })) {
-      show(start);
-      document.getElementById("examples").scrollIntoView();
-    }
-  </script>
+  <script src="site.js"></script>
 </body>
 </html>

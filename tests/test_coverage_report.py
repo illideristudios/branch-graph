@@ -52,6 +52,29 @@ class ReadTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "not a Cobertura, Clover or LCOV"):
             self.read("hello\n")
 
+    def test_oversized_report_is_rejected_before_read(self):
+        self.assertEqual(coverage_report.MAX_REPORT_BYTES, 32 * 1024 * 1024)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, "coverage.xml")
+            with path.open("wb") as handle:
+                handle.truncate(coverage_report.MAX_REPORT_BYTES + 1)
+            with self.assertRaisesRegex(ValueError, f"larger than {coverage_report.MAX_REPORT_BYTES} bytes"):
+                coverage_report.read(path, KNOWN)
+
+    def test_dtd_and_entity_declarations_are_rejected(self):
+        dtd = """<?xml version="1.0"?>
+<!DOCTYPE coverage [
+  <!ENTITY path "app/web.py">
+]>
+<coverage><packages><package><classes>
+<class filename="&path;"><lines><line number="1" hits="1"/></lines></class>
+</classes></package></packages></coverage>"""
+        with self.assertRaisesRegex(ValueError, "DOCTYPE or ENTITY"):
+            self.read(dtd, "coverage.xml")
+        entity_only = COBERTURA + "\n<!ENTITY unused \"x\">"
+        with self.assertRaisesRegex(ValueError, "DOCTYPE or ENTITY"):
+            self.read(entity_only, "coverage.xml")
+
 
 if __name__ == "__main__":
     unittest.main()
